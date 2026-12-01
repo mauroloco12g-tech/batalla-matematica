@@ -68,6 +68,7 @@ input.codigo { text-transform:uppercase; letter-spacing:.2em; font-weight:800; f
     <div style="text-align:center;opacity:.6;font-size:.85rem">o únete con un código</div>
     <input id="codigoIn" class="codigo" placeholder="MAT-XXXX" maxlength="12">
     <button id="unirse" class="btn sec">Unirme a la batalla</button>
+    <button id="verRanking" class="btn sec">🏆 Ranking de jugadores</button>
     <p id="entradaMsg" style="margin:0;font-size:.85rem;text-align:center;min-height:2.4em;color:#fca5a5"></p>
   </div>
 </div>
@@ -86,8 +87,21 @@ input.codigo { text-transform:uppercase; letter-spacing:.2em; font-weight:800; f
     <div id="qr"></div>
     <div id="salaInfo" style="font-size:.85rem;opacity:.8;text-align:center"></div>
     <div id="jugLista" class="jugLista"></div>
+    <div class="codigoCaja" style="text-align:left">
+      <small>Operaciones de la batalla</small>
+      <div id="cfgOps" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px"></div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:.9rem"><input type="checkbox" id="cfgPal" style="width:auto"> Problemas de planteamiento</label>
+    </div>
     <button id="empezar" class="btn verde" disabled>▶ Empezar batalla</button>
     <button id="salirSala" class="btn sec">Salir</button>
+  </div>
+</div>
+
+<div id="ranking" class="overlay oculto">
+  <div class="panel">
+    <h1>🏆 Ranking</h1>
+    <div id="rankLista" class="rank"></div>
+    <button id="cerrarRanking" class="btn sec">Volver</button>
   </div>
 </div>
 
@@ -125,16 +139,17 @@ const C = $('c'), g = C.getContext('2d');
 const W = 400, H = 700;
 const PAL = ['#3b82f6', '#ef4444', '#22c55e', '#f59e0b'];
 const CARTAS = {
-  caballero: { nom: 'Caballero', ico: '⚔️', op: 'Suma y resta', coste: 2, min: 1, c1: '#3b82f6', c2: '#1e3a8a' },
-  arquero:   { nom: 'Arquero', ico: '🏹', op: 'Multiplicación', coste: 3, min: 2, c1: '#10b981', c2: '#065f46' },
-  gigante:   { nom: 'Gigante', ico: '🗿', op: 'División', coste: 4, min: 3, c1: '#f59e0b', c2: '#78350f' },
-  mago:      { nom: 'Mago', ico: '🔮', op: 'Quebrados', coste: 4, min: 4, c1: '#a855f7', c2: '#4c1d95' },
-  dragon:    { nom: 'Dragón', ico: '🐉', op: '× ÷ quebrados', coste: 5, min: 5, c1: '#ef4444', c2: '#7f1d1d' }
+  caballero: { nom: 'Caballero', ico: '⚔️', op: 'suma', opN: 'Sumas', coste: 2, min: 1, c1: '#3b82f6', c2: '#1e3a8a' },
+  arquero:   { nom: 'Arquero', ico: '🏹', op: 'resta', opN: 'Restas', coste: 2, min: 1, c1: '#10b981', c2: '#065f46' },
+  gigante:   { nom: 'Gigante', ico: '🗿', op: 'mult', opN: '× Multiplic.', coste: 3, min: 2, c1: '#f59e0b', c2: '#78350f' },
+  mago:      { nom: 'Mago', ico: '🔮', op: 'div', opN: '÷ Divisiones', coste: 3, min: 2, c1: '#a855f7', c2: '#4c1d95' },
+  dragon:    { nom: 'Dragón', ico: '🐉', op: 'mixto', opN: 'Mixto', coste: 4, min: 3, c1: '#ef4444', c2: '#7f1d1d' }
 };
 const NOM = Object.keys(CARTAS);
 
 let ws = null, idx = -1, code = '', esHost = false, jugs = [], est = null, estado = 'entrada';
 let sel = null, tgt = null, qAbierta = false, nombre = '';
+let cfg = { ops: ['suma', 'resta', 'mult', 'div'], palabras: true };
 let nivel = 1;
 try { nivel = Math.max(1, Math.min(5, +(localStorage.getItem('bm-nivel') || 1))); } catch (e) {}
 let disp = {}, prevHP = {}, lastPos = {}, parts = [], shake = 0, prevMi = null, tm = 0;
@@ -289,7 +304,7 @@ function recibir(m) {
     else { $('msg').textContent = m.msg; }
   }
   else if (m.t === 'sala') {
-    code = m.code; idx = m.miIdx; esHost = m.host; jugs = m.jugadores;
+    code = m.code; idx = m.miIdx; esHost = m.host; jugs = m.jugadores; cfg = m.config || cfg;
     if (m.estado === 'espera') { mostrar('sala'); pintarSala(); }
   }
   else if (m.t === 'inicio') { reset(); mostrar('juego'); crearCartas(); }
@@ -314,6 +329,7 @@ function enlace() { return location.origin + location.pathname + '?sala=' + code
 function pintarSala() {
   $('codigoGrande').textContent = code;
   $('salaInfo').textContent = jugs.length + ' de 4 jugadores · ' + (esHost ? 'Tú eres el anfitrión' : 'Esperando al anfitrión');
+  pintarConfig();
   const lista = $('jugLista');
   lista.innerHTML = '';
   jugs.forEach(j => {
@@ -322,7 +338,6 @@ function pintarSala() {
     d.innerHTML = `<span class="dot" style="background:${PAL[j.i]};color:${PAL[j.i]}"></span>${escapar(j.n)}${j.i === idx ? ' <span style="opacity:.6">(tú)</span>' : ''}`;
     lista.appendChild(d);
   });
-  $('empezar').disabled = !(esHost && jugs.length >= 2);
   $('empezar').style.display = esHost ? '' : 'none';
   $('empezar').textContent = jugs.length < 2 ? 'Esperando a más jugadores…' : '▶ Empezar batalla';
   const q = $('qr');
@@ -332,6 +347,32 @@ function pintarSala() {
     if (typeof QRCode !== 'undefined') new QRCode(q, { text: enlace(), width: 150, height: 150, colorDark: '#0f172a', colorLight: '#ffffff' });
     else q.textContent = 'Usa el enlace para invitar';
   }
+}
+function pintarConfig() {
+  const cont = $('cfgOps');
+  cont.innerHTML = '';
+  [['suma', '➕ Sumas'], ['resta', '➖ Restas'], ['mult', '✖️ Multiplicación'], ['div', '➗ División']].forEach(([k, t]) => {
+    const l = document.createElement('label');
+    l.style.cssText = 'display:flex;gap:6px;align-items:center;font-size:.85rem';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.style.width = 'auto'; cb.dataset.k = k;
+    cb.checked = cfg.ops.includes(k); cb.disabled = !esHost;
+    cb.addEventListener('change', enviarConfig);
+    l.appendChild(cb); l.appendChild(document.createTextNode(t));
+    cont.appendChild(l);
+  });
+  $('cfgPal').checked = cfg.palabras;
+  $('cfgPal').disabled = !esHost;
+  $('empezar').disabled = !(esHost && jugs.length >= 2 && cfg.ops.length > 0);
+}
+function enviarConfig() {
+  const ops = [...document.querySelectorAll('#cfgOps input')].filter(c => c.checked).map(c => c.dataset.k);
+  send({ t: 'config', ops, palabras: $('cfgPal').checked });
+}
+function disponible(k) {
+  const c = CARTAS[k];
+  if (!c) return false;
+  return c.op === 'mixto' ? cfg.ops.length >= 2 : cfg.ops.includes(c.op);
 }
 function escapar(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
@@ -349,6 +390,23 @@ $('unirse').addEventListener('click', () => {
   conectar(c);
 });
 $('empezar').addEventListener('click', () => send({ t: 'start' }));
+$('cfgPal').addEventListener('change', enviarConfig);
+$('verRanking').addEventListener('click', async () => {
+  const lista = $('rankLista');
+  lista.innerHTML = '<div>Cargando…</div>';
+  $('ranking').classList.remove('oculto');
+  try {
+    const datos = await fetch('/api/ranking').then(r => r.json());
+    lista.innerHTML = '';
+    if (!datos.length) lista.innerHTML = '<div>Todavía no hay partidas registradas.</div>';
+    datos.forEach((j, i) => {
+      const d = document.createElement('div');
+      d.innerHTML = `<span>${i + 1}. ${escapar(j.nombre)} · nivel ${j.nivel}</span><span>${j.victorias} 🏆 · ${j.pct}% · ${j.partidas} partidas</span>`;
+      lista.appendChild(d);
+    });
+  } catch (e) { lista.innerHTML = '<div>No pude cargar el ranking.</div>'; }
+});
+$('cerrarRanking').addEventListener('click', () => $('ranking').classList.add('oculto'));
 $('compartir').addEventListener('click', () => {
   const datos = { title: 'Batalla Matemática', text: 'Entra a mi batalla con el código ' + code, url: enlace() };
   if (navigator.share) navigator.share(datos).catch(() => {});
@@ -366,7 +424,7 @@ $('revancha').addEventListener('click', () => send({ t: 'again' }));
 // Juego
 function hud() {
   $('yoN').textContent = est.yo.n;
-  $('nivel').textContent = est.yo.nivel;
+  $('nivel').textContent = est.yo.nivelP + (est.yo.racha >= 3 ? ' 🔥' + est.yo.racha : '');
   const s = Math.max(0, Math.floor(est.tiempo)), mm = Math.floor(s / 60);
   $('tiempo').textContent = mm + ':' + String(s % 60).padStart(2, '0');
   $('miT').textContent = Math.round(est.yo.tHP / 10) + '%';
@@ -387,7 +445,8 @@ function hud() {
   const vivo = est.yo.vivo;
   [...$('cartas').children].forEach(b => {
     const c = CARTAS[b.dataset.k];
-    b.disabled = !vivo || nivel < c.min || est.yo.elix < c.coste;
+    b.disabled = !vivo || !disponible(b.dataset.k) || est.yo.nivel < c.min || est.yo.elix < c.coste;
+    b.style.opacity = disponible(b.dataset.k) ? '' : '0.35';
   });
   if (!vivo) $('msg').textContent = 'Tu torre cayó. Observa la batalla 👀';
 }
@@ -401,7 +460,7 @@ function crearCartas() {
     b.className = 'carta';
     b.dataset.k = k;
     b.style.background = `linear-gradient(${c.c1},${c.c2})`;
-    b.innerHTML = `<span class="coste">${c.coste}</span><span class="ico">${c.ico}</span>${c.nom}<br><span style="opacity:.8">${c.op}</span>`;
+    b.innerHTML = `<span class="coste">${c.coste}</span><span class="ico">${c.ico}</span>${c.nom}<br><span style="opacity:.8">${c.opN}</span>`;
     b.addEventListener('click', () => elegir(k));
     cont.appendChild(b);
   });
@@ -410,6 +469,7 @@ function crearCartas() {
 function elegir(k) {
   if (!est || qAbierta || !est.yo.vivo) return;
   const c = CARTAS[k];
+  if (!disponible(k)) { $('msg').textContent = c.nom + ' no está activo en esta sala'; return; }
   if (nivel < c.min) { $('msg').textContent = c.nom + ' se desbloquea en el nivel ' + c.min; return; }
   if (est.yo.elix < c.coste) { $('msg').textContent = 'Te falta elixir'; return; }
   sel = sel === k ? null : k;
@@ -426,7 +486,7 @@ function abrirPregunta(m) {
   t.textContent = m.enun;
   $('enun').appendChild(t);
   const s = document.createElement('small');
-  s.textContent = m.word ? 'Problema: lee con calma' : 'Responde para desplegar tu tropa';
+  s.textContent = m.word ? '📖 Problema: lee con calma' : 'Responde para desplegar tu tropa';
   $('enun').appendChild(s);
   const cont = $('opc');
   cont.innerHTML = '';
