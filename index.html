@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Duelo Matemático</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
 * { box-sizing:border-box; }
 :root { --morado:#7c3aed; --rosa:#ec4899; --azul:#2563eb; --naranja:#f97316; --verde:#10b981; --rojo:#ef4444; --amarillo:#facc15; --texto:#1e1b4b; --suave:#64748b; }
@@ -83,6 +84,8 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
 .ganador { font-size:2rem; font-weight:900; text-align:center; background:linear-gradient(90deg,var(--morado),var(--rosa),var(--naranja)); -webkit-background-clip:text; background-clip:text; color:transparent; margin:8px 0 10px; }
 .marcadorFinal { font-size:1.3rem; text-align:center; font-weight:800; margin-bottom:12px; }
 .fin { text-align:center; }
+.qrBox { display:flex; justify-content:center; margin:14px auto 4px; background:#fff; padding:10px; border-radius:14px; width:max-content; box-shadow:0 4px 14px rgba(124,58,237,.2); }
+.qrBox img, .qrBox canvas { display:block; }
 .tiempoCtl { display:flex; align-items:center; justify-content:center; gap:14px; margin-top:6px; }
 .tiempoCtl button { width:48px; height:48px; border:none; border-radius:50%; font-size:1.5rem; font-weight:900; color:#fff; background:linear-gradient(135deg,#a855f7,#ec4899); cursor:pointer; box-shadow:0 4px 0 #6d28d9; }
 .tiempoCtl button:disabled { opacity:.4; cursor:default; }
@@ -123,6 +126,8 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
   <div class="card" style="text-align:center">
     <h2>🎟️ Código de invitación</h2>
     <div id="codigo" class="codigo">---</div>
+    <div id="qr" class="qrBox"></div>
+    <p class="pie" style="margin:6px 0 0">📱 Escanea el código QR con el celular para entrar</p>
     <div class="fila" style="margin-top:12px"><button id="copiar" class="btn azul">📋 Copiar enlace</button></div>
     <div class="lista" id="listaJug"></div>
     <p id="esperaTxt" class="pie"></p>
@@ -222,6 +227,7 @@ let bloqueado = false, limiteFin = 0, limiteTotal = 15000, timerId = null, esper
 function mostrar(id) {
   ['inicio', 'sala', 'juego', 'fin', 'ranking'].forEach(s => { const el = $(s); if (el) el.classList.toggle('oculto', s !== id); });
 }
+function enlaceSala() { return location.origin + location.pathname + '?sala=' + codigo; }
 function escapar(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 function conectar(sala) {
@@ -253,6 +259,13 @@ function recibir(m) {
 // Sala
 function pintarSala() {
   $('codigo').textContent = codigo;
+  const qr = $('qr');
+  if (qr.dataset.code !== codigo) {
+    qr.dataset.code = codigo;
+    qr.innerHTML = '';
+    if (typeof QRCode !== 'undefined') new QRCode(qr, { text: enlaceSala(), width: 180, height: 180, colorDark: '#1e1b4b', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+    else qr.textContent = 'QR no disponible: usa el botón Copiar enlace';
+  }
   const lista = $('listaJug');
   lista.innerHTML = '';
   jugadores.forEach(j => {
@@ -404,7 +417,7 @@ $('empezar').addEventListener('click', () => send({ t: 'start' }));
 $('enviarResp').addEventListener('click', enviarEscrito);
 $('respuesta').addEventListener('keydown', e => { if (e.key === 'Enter') enviarEscrito(); });
 $('copiar').addEventListener('click', () => {
-  const enlace = location.origin + location.pathname + '?sala=' + codigo;
+  const enlace = enlaceSala();
   const texto = '¡Te reto a un Duelo Matemático! Código: ' + codigo + ' → ' + enlace;
   if (navigator.clipboard) navigator.clipboard.writeText(texto).then(() => { $('esperaTxt').textContent = '✅ Enlace copiado'; });
 });
