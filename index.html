@@ -92,6 +92,10 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
 .tablaRank tr:nth-child(2) td:first-child::before { content:'🥈 '; }
 .tablaRank tr:nth-child(3) td:first-child::before { content:'🥉 '; }
 .rankVacio { text-align:center; color:var(--suave); padding:10px; font-weight:600; }
+.filtrosRank { display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
+.filtrosRank select, .filtrosRank input { padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; font:inherit; font-size:.9rem; background:#fff; }
+.filtrosRank input { width:90px; text-transform:uppercase; }
+.subt { font-size:.8rem; text-transform:uppercase; letter-spacing:.06em; color:var(--suave); font-weight:700; margin:14px 0 6px; }
 .qrBox { display:flex; justify-content:center; margin:14px auto 4px; background:#fff; padding:10px; border-radius:14px; width:max-content; box-shadow:0 4px 14px rgba(124,58,237,.2); }
 .qrBox img, .qrBox canvas { display:block; }
 .tiempoCtl { display:flex; align-items:center; justify-content:center; gap:14px; margin-top:6px; }
@@ -121,7 +125,16 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
 <main id="inicio">
   <div class="card">
     <h2>👋 ¿Cómo te llamas?</h2>
-    <input id="nombre" type="text" maxlength="16" placeholder="Escribe tu nombre">
+    <input id="nombre" type="text" maxlength="16" placeholder="Escribe tu nombre" style="margin-bottom:12px">
+    <input id="escuelaIn" type="text" maxlength="40" placeholder="Nombre de tu escuela" style="margin-bottom:12px">
+    <div class="fila">
+      <select id="gradoIn" style="flex:1;padding:12px;border:2px solid #ddd6fe;border-radius:12px;font:inherit;font-size:1rem;background:#fff">
+        <option value="">Grado</option>
+        <option value="1">1°</option><option value="2">2°</option><option value="3">3°</option>
+        <option value="4">4°</option><option value="5">5°</option><option value="6">6°</option>
+      </select>
+      <input id="grupoIn" type="text" maxlength="3" placeholder="Grupo (A, B…)" style="text-transform:uppercase">
+    </div>
   </div>
   <div class="card">
     <h2>🎉 Crear una sala</h2>
@@ -247,19 +260,50 @@ function mostrar(id) {
   const cont = { inicio: 'rankInicio', sala: 'rankSala', fin: 'rankFin' }[id];
   if (cont) cargarRanking(cont);
 }
+const filtrosRank = { escuela: '', grado: '', grupo: '' };
+function montarFiltros(idCont) {
+  const cont = $(idCont);
+  if (!cont || cont.dataset.listo) return;
+  cont.dataset.listo = '1';
+  const barra = document.createElement('div');
+  barra.className = 'filtrosRank';
+  barra.innerHTML = `<input data-e type="text" placeholder="Escuela" style="width:150px"><select data-g><option value="">Todos los grados</option><option value="1">1°</option><option value="2">2°</option><option value="3">3°</option><option value="4">4°</option><option value="5">5°</option><option value="6">6°</option></select><input data-r type="text" maxlength="3" placeholder="Grupo">`;
+  barra.querySelector('[data-e]').addEventListener('input', e => { filtrosRank.escuela = e.target.value.trim(); recargarRankings(); });
+  barra.querySelector('[data-g]').addEventListener('change', e => { filtrosRank.grado = e.target.value; recargarRankings(); });
+  barra.querySelector('[data-r]').addEventListener('input', e => { filtrosRank.grupo = e.target.value.trim().toUpperCase(); recargarRankings(); });
+  const cuerpo = document.createElement('div');
+  cuerpo.className = 'cuerpoRank';
+  cont.appendChild(barra);
+  cont.appendChild(cuerpo);
+}
+function recargarRankings() {
+  ['rankInicio', 'rankSala', 'rankFin'].forEach(id => { const c = $(id); if (c && c.dataset.listo) cargarRanking(id); });
+}
 async function cargarRanking(idCont) {
   const cont = $(idCont);
   if (!cont) return;
+  montarFiltros(idCont);
+  const cuerpo = cont.querySelector('.cuerpoRank');
+  const qs = new URLSearchParams({ escuela: filtrosRank.escuela, grado: filtrosRank.grado, grupo: filtrosRank.grupo }).toString();
   try {
-    const datos = await fetch('/api/ranking').then(r => r.json());
-    if (!datos.length) { cont.innerHTML = '<div class="rankVacio">Aún no hay partidas registradas.</div>'; return; }
-    const filas = datos.map(p => {
-      const total = p.victorias + p.derrotas + p.empates;
-      const pct = p.partidas ? Math.round(p.victorias / p.partidas * 100) : 0;
-      return `<tr><td>${escapar(p.nombre)}</td><td class="num">${p.partidas}</td><td class="num">${p.victorias}</td><td class="num">${p.derrotas}</td><td class="num">${p.empates}</td><td class="num">${pct}%</td></tr>`;
-    }).join('');
-    cont.innerHTML = `<table class="tablaRank"><thead><tr><th>Jugador</th><th class="num">Jugadas</th><th class="num">🏆</th><th class="num">❌</th><th class="num">🤝</th><th class="num">% gan.</th></tr></thead><tbody>${filas}</tbody></table>`;
-  } catch (e) { cont.innerHTML = '<div class="rankVacio">No pude cargar el ranking.</div>'; }
+    const [jug, grp] = await Promise.all([
+      fetch('/api/ranking?' + qs).then(r => r.json()),
+      fetch('/api/grupos?' + qs).then(r => r.json())
+    ]);
+    let html = '<div class="subt">Alumnos</div>';
+    if (!jug.length) html += '<div class="rankVacio">Sin alumnos con esos filtros.</div>';
+    else {
+      html += `<table class="tablaRank"><thead><tr><th>Alumno</th><th class="num">Grado</th><th class="num">Grupo</th><th class="num">Partidas</th><th class="num">🏆</th><th class="num">❌</th><th class="num">🤝</th><th class="num">% gan.</th></tr></thead><tbody>` +
+        jug.map(p => `<tr><td>${escapar(p.nombre)}<br><small style="color:#64748b;font-weight:600">${escapar(p.escuela || '')}</small></td><td class="num">${p.grado}°</td><td class="num">${escapar(p.grupo)}</td><td class="num">${p.partidas}</td><td class="num">${p.victorias}</td><td class="num">${p.derrotas}</td><td class="num">${p.empates}</td><td class="num">${p.partidas ? Math.round(p.victorias / p.partidas * 100) : 0}%</td></tr>`).join('') + '</tbody></table>';
+    }
+    html += '<div class="subt">Resumen por grupo</div>';
+    if (!grp.length) html += '<div class="rankVacio">Todavía no hay grupos con partidas.</div>';
+    else {
+      html += `<table class="tablaRank"><thead><tr><th>Escuela · grupo</th><th class="num">Alumnos</th><th class="num">Partidas</th><th class="num">% victorias</th><th class="num">Rondas/partida</th></tr></thead><tbody>` +
+        grp.map(g => `<tr><td>${escapar(g.escuela || '-')} · ${g.grado}° ${escapar(g.grupo)}</td><td class="num">${g.alumnos}</td><td class="num">${g.partidas}</td><td class="num">${g.pctVictorias}%</td><td class="num">${g.promedioRondas}</td></tr>`).join('') + '</tbody></table>';
+    }
+    cuerpo.innerHTML = html;
+  } catch (e) { cuerpo.innerHTML = '<div class="rankVacio">No pude cargar el ranking.</div>'; }
 }
 function enlaceSala() { return location.origin + location.pathname + '?sala=' + codigo; }
 function escapar(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -267,7 +311,7 @@ function escapar(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;',
 function conectar(sala) {
   if (ws) { try { ws.close(); } catch (e) {} }
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => send({ t: 'join', sala, nombre: $('nombre').value.trim() || 'Jugador' });
+  ws.onopen = () => send({ t: 'join', sala, nombre: $('nombre').value.trim() || 'Jugador', escuela: $('escuelaIn').value.trim(), grado: $('gradoIn').value, grupo: $('grupoIn').value.trim().toUpperCase() });
   ws.onmessage = e => recibir(JSON.parse(e.data));
   ws.onerror = () => { $('errInicio').textContent = 'No pude conectar con el servidor.'; };
   ws.onclose = () => { if (!$('juego').classList.contains('oculto')) $('aviso').textContent = 'Se perdió la conexión.'; };
@@ -446,12 +490,19 @@ function mostrarFin(m) {
 }
 
 // Eventos
+function datosValidos() {
+  if (!$('escuelaIn').value.trim()) { $('errInicio').textContent = 'Escribe el nombre de tu escuela.'; return false; }
+  if (!$('gradoIn').value || !$('grupoIn').value.trim()) { $('errInicio').textContent = 'Elige tu grado y escribe tu grupo.'; return false; }
+  return true;
+}
 $('crear').addEventListener('click', () => {
+  if (!datosValidos()) return;
   $('errInicio').textContent = '';
   const c = 'MAT-' + Math.random().toString(36).slice(2, 6).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
   conectar(c);
 });
 $('unirse').addEventListener('click', () => {
+  if (!datosValidos()) return;
   const c = $('codigoIn').value.trim().toUpperCase();
   if (!c) { $('errInicio').textContent = 'Escribe el código de la sala.'; return; }
   $('errInicio').textContent = '';

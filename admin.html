@@ -75,7 +75,7 @@ input[type=text], input[type=password], input[type=number] { padding:9px 10px; b
     <section id="tab-usuarios" class="card">
       <h2>Usuarios registrados</h2>
       <div class="scroll"><table>
-        <thead><tr><th>Nombre</th><th class="num">Partidas</th><th class="num">Victorias</th><th class="num">Derrotas</th><th class="num">Empates</th><th class="num">Rondas ganadas</th><th></th></tr></thead>
+        <thead><tr><th>Nombre</th><th>Escuela</th><th>Grado</th><th>Grupo</th><th class="num">Partidas</th><th class="num">Victorias</th><th class="num">Derrotas</th><th class="num">Empates</th><th class="num">Rondas ganadas</th><th></th></tr></thead>
         <tbody id="tbUsuarios"></tbody>
       </table></div>
       <div id="vacioUsuarios" class="vacio oculto">Aún no hay usuarios registrados.</div>
@@ -166,11 +166,11 @@ function pintarUsuarios() {
   $('vacioUsuarios').classList.toggle('oculto', datos.usuarios.length > 0);
   datos.usuarios.forEach(u => {
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td><b>${escapar(u.nombre)}</b></td><td class="num">${u.partidas}</td><td class="num">${u.victorias}</td><td class="num">${u.derrotas || 0}</td><td class="num">${u.empates || 0}</td><td class="num">${u.rondas || 0}</td><td></td>`;
+    tr.innerHTML = `<td><b>${escapar(u.nombre)}</b></td><td>${escapar(u.escuela || '-')}</td><td>${escapar(u.grado || '-')}°</td><td>${escapar(u.grupo || '-')}</td><td class="num">${u.partidas}</td><td class="num">${u.victorias}</td><td class="num">${u.derrotas || 0}</td><td class="num">${u.empates || 0}</td><td class="num">${u.rondas || 0}</td><td></td>`;
     const td = tr.lastElementChild;
-    td.appendChild(boton('Renombrar', () => accion('/api/admin/usuario/renombrar', { nombre: u.nombre, nuevo: prompt('Nuevo nombre para ' + u.nombre + ':', u.nombre) }, '¿Renombrar?')));
-    td.appendChild(boton('Reiniciar stats', () => accion('/api/admin/usuario/reiniciar', { nombre: u.nombre }, '¿Poner en cero las estadísticas de ' + u.nombre + '?')));
-    td.appendChild(boton('Borrar', () => accion('/api/admin/usuario/borrar', { nombre: u.nombre }, '¿Borrar a ' + u.nombre + ' del ranking?'), true));
+    td.appendChild(boton('Renombrar', () => accion('/api/admin/usuario/renombrar', { clave: u.clave, nuevo: prompt('Nuevo nombre para ' + u.nombre + ':', u.nombre) }, '¿Renombrar?')));
+    td.appendChild(boton('Reiniciar stats', () => accion('/api/admin/usuario/reiniciar', { clave: u.clave }, '¿Poner en cero las estadísticas de ' + u.nombre + '?')));
+    td.appendChild(boton('Borrar', () => accion('/api/admin/usuario/borrar', { clave: u.clave }, '¿Borrar a ' + u.nombre + ' del ranking?'), true));
     tb.appendChild(tr);
   });
 }

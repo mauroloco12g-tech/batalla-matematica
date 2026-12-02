@@ -16,6 +16,8 @@ registro.ajustes = { ...AJUSTES_DEF, ...(registro.ajustes || {}) };
 const ajustes = () => registro.ajustes;
 const ADMIN_PASS = process.env.ADMIN_PASSWORD || '';
 const tokens = new Map();
+const GRADOS = ['1', '2', '3', '4', '5', '6'];
+const claveDe = (nombre, escuela, grado, grupo) => `${String(nombre).trim().toLowerCase()}|${String(escuela || '').toLowerCase()}|${grado || ''}|${grupo || ''}`;
 
 function guardar() {
   try {
@@ -46,12 +48,14 @@ function recalcularPerfiles() {
   const perfiles = {};
   registro.partidas.forEach(p => {
     p.nombres.forEach((n, i) => {
-      const k = n.toLowerCase();
-      const pf = perfiles[k] || (perfiles[k] = { nombre: n, partidas: 0, victorias: 0, derrotas: 0, empates: 0, rondas: 0 });
+      const e = (p.escuelas || [])[i] || '', g = (p.grados || [])[i] || '', gr = (p.grupos || [])[i] || '';
+      const k = claveDe(n, e, g, gr);
+      const pf = perfiles[k] || (perfiles[k] = { clave: k, nombre: n, escuela: e, grado: g, grupo: gr, partidas: 0, victorias: 0, derrotas: 0, empates: 0, rondas: 0 });
+      const gi = p.ganadorIdx !== undefined ? p.ganadorIdx : (p.ganador ? p.nombres.indexOf(p.ganador) : null);
       pf.partidas++;
       pf.rondas += p.puntos[i] || 0;
-      if (p.ganador === null) pf.empates++;
-      else if (p.ganador === n) pf.victorias++;
+      if (gi === null || gi < 0) pf.empates++;
+      else if (gi === i) pf.victorias++;
       else pf.derrotas++;
     });
   });
@@ -73,7 +77,7 @@ async function rutaAdmin(req, res, ruta) {
   const b = req.method === 'POST' ? await leerCuerpo(req) : {};
   if (ruta === '/api/admin/resumen') {
     return json(res, 200, {
-      usuarios: Object.values(registro.perfiles).sort((x, y) => y.partidas - x.partidas),
+      usuarios: Object.values(registro.perfiles).sort((x, y) => (x.grado + x.grupo).localeCompare(y.grado + y.grupo) || y.partidas - x.partidas),
       partidas: registro.partidas.slice(0, 300),
       ajustes: ajustes(),
       salas: salas.size,
@@ -81,23 +85,27 @@ async function rutaAdmin(req, res, ruta) {
     });
   }
   if (ruta === '/api/admin/usuario/borrar') {
-    delete registro.perfiles[String(b.nombre || '').toLowerCase()];
+    delete registro.perfiles[String(b.clave || '')];
     guardar(); return json(res, 200, { ok: true });
   }
   if (ruta === '/api/admin/usuario/reiniciar') {
-    const pf = registro.perfiles[String(b.nombre || '').toLowerCase()];
+    const pf = registro.perfiles[String(b.clave || '')];
     if (pf) Object.assign(pf, { partidas: 0, victorias: 0, derrotas: 0, empates: 0, rondas: 0 });
     guardar(); return json(res, 200, { ok: true });
   }
   if (ruta === '/api/admin/usuario/renombrar') {
-    const viejo = String(b.nombre || '').toLowerCase();
+    const pf = registro.perfiles[String(b.clave || '')];
     const nuevo = String(b.nuevo || '').trim().slice(0, 16);
-    const pf = registro.perfiles[viejo];
     if (!pf || !nuevo) return json(res, 400, { error: 'Datos no válidos' });
-    delete registro.perfiles[viejo];
+    const viejoNombre = pf.nombre;
+    delete registro.perfiles[b.clave];
     pf.nombre = nuevo;
-    registro.perfiles[nuevo.toLowerCase()] = pf;
-    registro.partidas.forEach(p => { p.nombres = p.nombres.map(n => n === b.nombre ? nuevo : n); if (p.ganador === b.nombre) p.ganador = nuevo; });
+    const nueva = claveDe(nuevo, pf.escuela, pf.grado, pf.grupo);
+    pf.clave = nueva;
+    registro.perfiles[nueva] = pf;
+    registro.partidas.forEach(p => {
+      p.nombres = p.nombres.map((n, i) => (n === viejoNombre && (p.escuelas || [])[i] === pf.escuela && (p.grados || [])[i] === pf.grado && (p.grupos || [])[i] === pf.grupo) ? nuevo : n);
+    });
     guardar(); return json(res, 200, { ok: true });
   }
   if (ruta === '/api/admin/partida/borrar') {
@@ -140,11 +148,29 @@ const server = http.createServer(async (req, res) => {
       return res.end('<h2>Falta el archivo admin.html</h2><p>Sube admin.html a la misma carpeta que server.js en GitHub y vuelve a publicar.</p>');
     }
   }
-  if (ruta === '/api/ranking') {
-    const lista = Object.values(registro.perfiles)
-      .map(p => ({ nombre: p.nombre, partidas: p.partidas, victorias: p.victorias, derrotas: p.derrotas || 0, empates: p.empates || 0, rondas: p.rondas || 0 }))
-      .sort((a, b) => b.victorias - a.victorias || b.partidas - a.partidas)
-      .slice(0, 20);
+  if (ruta === '/api/ranking' || ruta === '/api/grupos') {
+    const q = new URL(req.url, 'http://x').searchParams;
+    const fg = q.get('grado') || '', fgr = (q.get('grupo') || '').toUpperCase(), fe = (q.get('escuela') || '').toLowerCase();
+    const todos = Object.values(registro.perfiles);
+    if (ruta === '/api/ranking') {
+      const lista = todos
+        .filter(p => (!fg || p.grado === fg) && (!fgr || p.grupo === fgr) && (!fe || (p.escuela || '').toLowerCase().includes(fe)))
+        .map(p => ({ nombre: p.nombre, escuela: p.escuela || '', grado: p.grado || '', grupo: p.grupo || '', partidas: p.partidas, victorias: p.victorias, derrotas: p.derrotas || 0, empates: p.empates || 0, rondas: p.rondas || 0 }))
+        .sort((a, b) => b.victorias - a.victorias || b.partidas - a.partidas)
+        .slice(0, 200);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+      return res.end(JSON.stringify(lista));
+    }
+    const grupos = {};
+    todos.forEach(p => {
+      const k = (p.escuela || '-') + '|' + (p.grado || '-') + '|' + (p.grupo || '-');
+      const g = grupos[k] || (grupos[k] = { escuela: p.escuela || '', grado: p.grado || '', grupo: p.grupo || '', alumnos: 0, partidas: 0, victorias: 0, rondas: 0 });
+      g.alumnos++; g.partidas += p.partidas; g.victorias += p.victorias; g.rondas += p.rondas || 0;
+    });
+    const lista = Object.values(grupos)
+      .filter(g => (!fg || g.grado === fg) && (!fgr || g.grupo === fgr) && (!fe || g.escuela.toLowerCase().includes(fe)))
+      .map(g => ({ ...g, pctVictorias: g.partidas ? Math.round(g.victorias / g.partidas * 100) : 0, promedioRondas: g.partidas ? +(g.rondas / g.partidas).toFixed(1) : 0 }))
+      .sort((a, b) => (a.escuela + a.grado + a.grupo).localeCompare(b.escuela + b.grado + b.grupo));
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
     return res.end(JSON.stringify(lista));
   }
@@ -281,11 +307,11 @@ function finalizar(s, abandono) {
     if (top.length === 1) ganador = top[0];
   }
   const fecha = new Date().toISOString();
-  registro.partidas.unshift({ fecha, sala: s.code, nivel: s.config.nivel, ops: s.config.ops, nombres: nombres(s), puntos: puntos(s), ganador: ganador ? ganador.nombre : null });
+  registro.partidas.unshift({ fecha, sala: s.code, nivel: s.config.nivel, ops: s.config.ops, nombres: nombres(s), escuelas: s.jugadores.map(j => j.escuela || ''), grados: s.jugadores.map(j => j.grado || ''), grupos: s.jugadores.map(j => j.grupo || ''), puntos: puntos(s), ganador: ganador ? ganador.nombre : null, ganadorIdx: ganador ? ganador.idx : null });
   registro.partidas = registro.partidas.slice(0, 500);
   s.jugadores.forEach(j => {
-    const clave = j.nombre.toLowerCase();
-    const perfil = registro.perfiles[clave] || (registro.perfiles[clave] = { nombre: j.nombre, partidas: 0, victorias: 0, derrotas: 0, empates: 0, rondas: 0 });
+    const clave = claveDe(j.nombre, j.escuela, j.grado, j.grupo);
+    const perfil = registro.perfiles[clave] || (registro.perfiles[clave] = { clave, nombre: j.nombre, escuela: j.escuela || '', grado: j.grado || '', grupo: j.grupo || '', partidas: 0, victorias: 0, derrotas: 0, empates: 0, rondas: 0 });
     perfil.nombre = j.nombre;
     perfil.partidas++;
     perfil.rondas += j.puntos;
@@ -349,6 +375,11 @@ wss.on('connection', ws => {
     if (m.t === 'join' && !j) {
       const code = String(m.sala || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12);
       if (!code) return send(ws, { t: 'err', msg: 'Escribe el código de la sala.' });
+      const escuela = String(m.escuela || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+      if (!escuela) return send(ws, { t: 'err', msg: 'Escribe el nombre de tu escuela.' });
+      const grado = String(m.grado || '');
+      const grupo = String(m.grupo || '').trim().toUpperCase().replace(/[^A-Z0-9Ñ]/g, '').slice(0, 3);
+      if (!GRADOS.includes(grado) || !grupo) return send(ws, { t: 'err', msg: 'Elige tu grado y escribe tu grupo.' });
       s = salas.get(code);
       if (!s) {
         s = { code, jugadores: [], estado: 'espera', host: null, revancha: new Set(), config: { ops: [...OPS], nivel: 'pr1', modo: 'opcion', tiempo: ajustes().tiempoDef, formato: 'cuentas' }, ronda: 0, r: null, timer: null };
@@ -356,7 +387,7 @@ wss.on('connection', ws => {
       }
       if (s.estado !== 'espera') return send(ws, { t: 'err', msg: 'Esa partida ya empezó. Usa otro código.' });
       if (s.jugadores.length >= 4) return send(ws, { t: 'err', msg: 'La sala ya está llena (máximo 4 jugadores).' });
-      j = { ws, idx: s.jugadores.length, nombre: String(m.nombre || 'Jugador').trim().slice(0, 16) || 'Jugador', conectado: true, puntos: 0 };
+      j = { ws, idx: s.jugadores.length, nombre: String(m.nombre || 'Jugador').trim().slice(0, 16) || 'Jugador', escuela, grado, grupo, conectado: true, puntos: 0 };
       s.jugadores.push(j);
       if (!s.host) s.host = j;
       difundirSala(s);
