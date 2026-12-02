@@ -1,30 +1,27 @@
-DUELO MATEMÁTICO - ARCHIVOS Y PUBLICACIÓN
+DUELO MATEMÁTICO - 2 JUGADORES EN LÍNEA
 
-ARCHIVOS
-- server.js        Servidor: salas, rondas, registro y panel de administración
-- index.html       Página del juego para alumnos
-- admin.html       Panel de administración (se abre en /admin)
-- privacidad.html  Aviso de privacidad (se abre en /privacidad)
-- package.json     Dependencias del servidor
+ARCHIVOS: server.js, index.html, package.json
 
-PUBLICAR EN RENDER
-1. Sube todos los archivos a un repositorio de GitHub.
+PARA PUBLICARLO (Render)
+1. Sube server.js, index.html y package.json a GitHub.
 2. En Render: New + > Web Service > elige el repositorio.
    - Build Command: npm install
    - Start Command: npm start
    - Instance Type: Free
-3. En Environment agrega la variable ADMIN_PASSWORD con la contraseña del panel.
-4. Cuando diga "Live", usa el enlace de Render.
+3. Cuando diga "Live", usa el enlace que te da Render.
 
-ANTES DE USARLO CON ALUMNOS
-- Completa y revisa privacidad.html (datos entre corchetes) con el área jurídica
-  de la escuela.
-- Los datos se guardan en un archivo del servidor. En Render gratis pueden
-  perderse al reiniciar. Para uso escolar real se recomienda una base de datos
-  y copias de seguridad.
+PARA PROBARLO EN TU COMPUTADORA
+1. Instala Node.js 18 o más nuevo.
+2. En esta carpeta ejecuta: npm install  y luego: npm start
+3. Abre http://localhost:3000
 
-PANEL DE ADMINISTRACIÓN (/admin)
-- Usuarios, partidas, ajustes del juego y exportación a Excel (CSV).
-- Tras 5 contraseñas incorrectas, el acceso se bloquea 15 minutos.
-- El ranking público muestra solo iniciales, salvo que actives los nombres
-  completos en Ajustes.
+CÓMO JUGAR
+- El primero crea la sala y comparte el código o el enlace.
+- El segundo escribe su nombre y el código para unirse.
+- El anfitrión elige las operaciones y el nivel, y toca "Iniciar duelo".
+- Hay 10 rondas. Gana quien responda primero y correctamente. Si fallas,
+  esa ronda ya no puedes responder, pero tu rival sí.
+- Gana quien tenga más puntos al final.
+
+NIVELES: Principiante 1 y 2, Intermedio 1 y 2, Avanzado 1, 2 y 3.
+Los resultados se guardan en datos/registro.json y se ven en "Ver ranking".
