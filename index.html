@@ -214,6 +214,13 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
       <div class="marcadorFinal" id="finMarcador"></div>
       <div class="pie" id="finAviso"></div>
       <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
+        <div id="invitacion" class="oculto" style="background:linear-gradient(90deg,#fef3c7,#fde68a);border-radius:14px;padding:14px;color:#78350f;font-weight:700">
+          <div id="invitaTxt"></div>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <button id="aceptarRevancha" class="btn verde" style="flex:1">✅ Aceptar</button>
+            <button id="ocultarInvita" class="btn sec" style="flex:1">Ahora no</button>
+          </div>
+        </div>
         <button id="revancha" class="btn verde">🔁 Jugar otra vez</button>
         <button id="salirFin" class="btn sec">Salir</button>
       </div>
@@ -276,11 +283,15 @@ function recibir(m) {
     codigo = m.code; miIdx = m.miIdx; esHost = m.host; jugadores = m.jugadores; config = m.config;
     if (m.estado === 'espera') { mostrar('sala'); pintarSala(); }
   }
-  else if (m.t === 'inicio') { mostrar('juego'); esperandoCierre = false; }
+  else if (m.t === 'inicio') { $('invitacion').classList.add('oculto'); mostrar('juego'); esperandoCierre = false; }
   else if (m.t === 'ronda') mostrarRonda(m);
   else if (m.t === 'fallo') { bloqueado = true; $('aviso').textContent = '❌ Incorrecto. Espera a tu rival.'; habilitar(false); }
   else if (m.t === 'cierre') mostrarCierre(m);
   else if (m.t === 'fin') mostrarFin(m);
+  else if (m.t === 'invita') {
+    $('invitaTxt').textContent = '🔔 ' + m.nombre + ' quiere jugar otra vez. ¿Te unes?';
+    $('invitacion').classList.remove('oculto');
+  }
   else if (m.t === 'salio') { $('aviso').textContent = '🚪 ' + m.nombre + ' salió de la partida. ¡La batalla sigue!'; }
   else if (m.t === 'revancha') {
     const b = $('revancha');
@@ -462,6 +473,8 @@ $('copiar').addEventListener('click', () => {
 $('salirSala').addEventListener('click', () => location.reload());
 $('salirFin').addEventListener('click', () => location.reload());
 $('revancha').addEventListener('click', () => send({ t: 'again' }));
+$('aceptarRevancha').addEventListener('click', () => { send({ t: 'again' }); $('invitacion').classList.add('oculto'); });
+$('ocultarInvita').addEventListener('click', () => $('invitacion').classList.add('oculto'));
 const params = new URLSearchParams(location.search);
 if (params.get('sala')) {
   $('codigoIn').value = params.get('sala').toUpperCase();

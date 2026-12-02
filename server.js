@@ -322,7 +322,9 @@ function manejar(s, j, m) {
   }
   if (m.t === 'again') {
     if (s.estado !== 'fin' || s.jugadores.length < 2) return;
+    const primera = s.revancha.size === 0;
     s.revancha.add(j.idx);
+    if (primera) s.jugadores.filter(x => x !== j).forEach(x => send(x.ws, { t: 'invita', nombre: j.nombre }));
     if (s.revancha.size === s.jugadores.length) {
       s.revancha = new Set();
       iniciar(s);
