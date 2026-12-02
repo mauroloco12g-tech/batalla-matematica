@@ -9,28 +9,13 @@ const DATA_DIR = path.join(__dirname, 'datos');
 const DATA_FILE = path.join(DATA_DIR, 'registro.json');
 const FORMATOS = ['cuentas', 'problemas', 'mixto'];
 
-const AJUSTES_DEF = { rondas: 10, tiempoMin: 5, tiempoMax: 60, tiempoDef: 15, nombresPublicos: false };
+const AJUSTES_DEF = { rondas: 10, tiempoMin: 5, tiempoMax: 60, tiempoDef: 15 };
 let registro = { partidas: [], perfiles: {}, ajustes: { ...AJUSTES_DEF } };
 try { registro = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch (e) {}
 registro.ajustes = { ...AJUSTES_DEF, ...(registro.ajustes || {}) };
 const ajustes = () => registro.ajustes;
 const ADMIN_PASS = process.env.ADMIN_PASSWORD || '';
 const tokens = new Map();
-const intentosFallidos = new Map();
-const iniciales = n => { const p = String(n).trim().split(/\s+/); return p.length === 1 ? p[0] : p[0] + ' ' + p[p.length - 1][0] + '.'; };
-function bloqueadoPorIntentos(ip) {
-  const r = intentosFallidos.get(ip);
-  if (!r) return false;
-  if (Date.now() > r.hasta) { intentosFallidos.delete(ip); return false; }
-  return r.n >= 5;
-}
-function registrarFallo(ip) {
-  const r = intentosFallidos.get(ip) || { n: 0, hasta: Date.now() + 15 * 60000 };
-  r.n++; intentosFallidos.set(ip, r);
-}
-const csv = filas => '\uFEFF' + filas.map(f => f.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
-const GRADOS = ['1', '2', '3', '4', '5', '6'];
-const claveDe = (nombre, escuela, grado, grupo) => `${String(nombre).trim().toLowerCase()}|${String(escuela || '').toLowerCase()}|${grado || ''}|${grupo || ''}`;
 
 function guardar() {
   try {
@@ -61,14 +46,12 @@ function recalcularPerfiles() {
   const perfiles = {};
   registro.partidas.forEach(p => {
     p.nombres.forEach((n, i) => {
-      const e = (p.escuelas || [])[i] || '', g = (p.grados || [])[i] || '', gr = (p.grupos || [])[i] || '';
-      const k = claveDe(n, e, g, gr);
-      const pf = perfiles[k] || (perfiles[k] = { clave: k, nombre: n, escuela: e, grado: g, grupo: gr, partidas: 0, victorias: 0, derrotas: 0, empates: 0, rondas: 0 });
-      const gi = p.ganadorIdx !== undefined ? p.ganadorIdx : (p.ganador ? p.nombres.indexOf(p.ganador) : null);
+      const k = n.toLowerCase();
+      const pf = perfiles[k] || (perfiles[k] = { nombre: n, partidas: 0, victorias: 0, derrotas: 0, empates: 0, rondas: 0 });
       pf.partidas++;
       pf.rondas += p.puntos[i] || 0;
-      if (gi === null || gi < 0) pf.empates++;
-      else if (gi === i) pf.victorias++;
+      if (p.ganador === null) pf.empates++;
+      else if (p.ganador === n) pf.victorias++;
       else pf.derrotas++;
     });
   });
@@ -79,34 +62,18 @@ function recalcularPerfiles() {
 async function rutaAdmin(req, res, ruta) {
   if (!ADMIN_PASS) return json(res, 503, { error: 'Define la variable ADMIN_PASSWORD en el servidor.' });
   if (ruta === '/api/admin/login' && req.method === 'POST') {
-    const ip = req.socket.remoteAddress || 'x';
-    if (bloqueadoPorIntentos(ip)) return json(res, 429, { error: 'Demasiados intentos. Espera 15 minutos e inténtalo de nuevo.' });
     const b = await leerCuerpo(req);
     const a = Buffer.from(String(b.password || '')), e = Buffer.from(ADMIN_PASS);
-    if (a.length !== e.length || !require('crypto').timingSafeEqual(a, e)) { registrarFallo(ip); return json(res, 401, { error: 'Contraseña incorrecta' }); }
-    intentosFallidos.delete(ip);
+    if (a.length !== e.length || !require('crypto').timingSafeEqual(a, e)) return json(res, 401, { error: 'Contraseña incorrecta' });
     const token = require('crypto').randomBytes(24).toString('hex');
     tokens.set(token, Date.now() + 8 * 3600 * 1000);
     return json(res, 200, { token });
   }
   if (!autorizado(req)) return json(res, 401, { error: 'Sesión no válida. Vuelve a entrar.' });
   const b = req.method === 'POST' ? await leerCuerpo(req) : {};
-  if (ruta === '/api/admin/exportar') {
-    const tipo = new URL(req.url, 'http://x').searchParams.get('tipo');
-    let filas;
-    if (tipo === 'usuarios') {
-      filas = [['Nombre', 'Escuela', 'Grado', 'Grupo', 'Partidas', 'Victorias', 'Derrotas', 'Empates', 'Rondas ganadas']]
-        .concat(Object.values(registro.perfiles).map(p => [p.nombre, p.escuela || '', p.grado || '', p.grupo || '', p.partidas, p.victorias, p.derrotas || 0, p.empates || 0, p.rondas || 0]));
-    } else if (tipo === 'partidas') {
-      filas = [['Fecha', 'Sala', 'Nivel', 'Jugadores', 'Puntos', 'Ganador']]
-        .concat(registro.partidas.map(p => [new Date(p.fecha).toLocaleString('es-MX'), p.sala, p.nivel || '', p.nombres.join(' / '), p.puntos.join(' / '), p.ganador || 'Empate']));
-    } else return json(res, 400, { error: 'Tipo de exportación no válido' });
-    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${tipo}.csv"` });
-    return res.end(csv(filas));
-  }
   if (ruta === '/api/admin/resumen') {
     return json(res, 200, {
-      usuarios: Object.values(registro.perfiles).sort((x, y) => (x.grado + x.grupo).localeCompare(y.grado + y.grupo) || y.partidas - x.partidas),
+      usuarios: Object.values(registro.perfiles).sort((x, y) => y.partidas - x.partidas),
       partidas: registro.partidas.slice(0, 300),
       ajustes: ajustes(),
       salas: salas.size,
@@ -114,27 +81,23 @@ async function rutaAdmin(req, res, ruta) {
     });
   }
   if (ruta === '/api/admin/usuario/borrar') {
-    delete registro.perfiles[String(b.clave || '')];
+    delete registro.perfiles[String(b.nombre || '').toLowerCase()];
     guardar(); return json(res, 200, { ok: true });
   }
   if (ruta === '/api/admin/usuario/reiniciar') {
-    const pf = registro.perfiles[String(b.clave || '')];
+    const pf = registro.perfiles[String(b.nombre || '').toLowerCase()];
     if (pf) Object.assign(pf, { partidas: 0, victorias: 0, derrotas: 0, empates: 0, rondas: 0 });
     guardar(); return json(res, 200, { ok: true });
   }
   if (ruta === '/api/admin/usuario/renombrar') {
-    const pf = registro.perfiles[String(b.clave || '')];
+    const viejo = String(b.nombre || '').toLowerCase();
     const nuevo = String(b.nuevo || '').trim().slice(0, 16);
+    const pf = registro.perfiles[viejo];
     if (!pf || !nuevo) return json(res, 400, { error: 'Datos no válidos' });
-    const viejoNombre = pf.nombre;
-    delete registro.perfiles[b.clave];
+    delete registro.perfiles[viejo];
     pf.nombre = nuevo;
-    const nueva = claveDe(nuevo, pf.escuela, pf.grado, pf.grupo);
-    pf.clave = nueva;
-    registro.perfiles[nueva] = pf;
-    registro.partidas.forEach(p => {
-      p.nombres = p.nombres.map((n, i) => (n === viejoNombre && (p.escuelas || [])[i] === pf.escuela && (p.grados || [])[i] === pf.grado && (p.grupos || [])[i] === pf.grupo) ? nuevo : n);
-    });
+    registro.perfiles[nuevo.toLowerCase()] = pf;
+    registro.partidas.forEach(p => { p.nombres = p.nombres.map(n => n === b.nombre ? nuevo : n); if (p.ganador === b.nombre) p.ganador = nuevo; });
     guardar(); return json(res, 200, { ok: true });
   }
   if (ruta === '/api/admin/partida/borrar') {
@@ -151,7 +114,6 @@ async function rutaAdmin(req, res, ruta) {
     if (b.tiempoMin !== undefined && n('tiempoMin') >= 3) a.tiempoMin = n('tiempoMin');
     if (b.tiempoMax !== undefined && n('tiempoMax') <= 300) a.tiempoMax = n('tiempoMax');
     if (a.tiempoMin > a.tiempoMax) a.tiempoMax = a.tiempoMin;
-    if (typeof b.nombresPublicos === 'boolean') a.nombresPublicos = b.nombresPublicos;
     if (b.tiempoDef !== undefined) a.tiempoDef = Math.min(a.tiempoMax, Math.max(a.tiempoMin, n('tiempoDef')));
     guardar(); return json(res, 200, { ok: true, ajustes: a });
   }
@@ -164,50 +126,16 @@ async function rutaAdmin(req, res, ruta) {
 
 const server = http.createServer(async (req, res) => {
   const ruta = req.url.split('?')[0];
-  if (ruta.startsWith('/api/admin/')) {
-    try { return await rutaAdmin(req, res, ruta); }
-    catch (e) { console.log('Error en administración:', e.message); return json(res, 500, { error: 'Error interno: ' + e.message }); }
-  }
-  if (ruta === '/privacidad') {
-    try {
-      const pagina = fs.readFileSync(path.join(__dirname, 'privacidad.html'));
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      return res.end(pagina);
-    } catch (e) { res.writeHead(404); return res.end('Aviso de privacidad no disponible.'); }
-  }
+  if (ruta.startsWith('/api/admin/')) return rutaAdmin(req, res, ruta);
   if (ruta === '/admin') {
-    try {
-      const pagina = fs.readFileSync(path.join(__dirname, 'admin.html'));
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      return res.end(pagina);
-    } catch (e) {
-      res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
-      return res.end('<h2>Falta el archivo admin.html</h2><p>Sube admin.html a la misma carpeta que server.js en GitHub y vuelve a publicar.</p>');
-    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end(fs.readFileSync(path.join(__dirname, 'admin.html')));
   }
-  if (ruta === '/api/ranking' || ruta === '/api/grupos') {
-    const q = new URL(req.url, 'http://x').searchParams;
-    const fg = q.get('grado') || '', fgr = (q.get('grupo') || '').toUpperCase(), fe = (q.get('escuela') || '').toLowerCase();
-    const todos = Object.values(registro.perfiles);
-    if (ruta === '/api/ranking') {
-      const lista = todos
-        .filter(p => (!fg || p.grado === fg) && (!fgr || p.grupo === fgr) && (!fe || (p.escuela || '').toLowerCase().includes(fe)))
-        .map(p => ({ nombre: ajustes().nombresPublicos ? p.nombre : iniciales(p.nombre), escuela: p.escuela || '', grado: p.grado || '', grupo: p.grupo || '', partidas: p.partidas, victorias: p.victorias, derrotas: p.derrotas || 0, empates: p.empates || 0, rondas: p.rondas || 0 }))
-        .sort((a, b) => b.victorias - a.victorias || b.partidas - a.partidas)
-        .slice(0, 200);
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
-      return res.end(JSON.stringify(lista));
-    }
-    const grupos = {};
-    todos.forEach(p => {
-      const k = (p.escuela || '-') + '|' + (p.grado || '-') + '|' + (p.grupo || '-');
-      const g = grupos[k] || (grupos[k] = { escuela: p.escuela || '', grado: p.grado || '', grupo: p.grupo || '', alumnos: 0, partidas: 0, victorias: 0, rondas: 0 });
-      g.alumnos++; g.partidas += p.partidas; g.victorias += p.victorias; g.rondas += p.rondas || 0;
-    });
-    const lista = Object.values(grupos)
-      .filter(g => (!fg || g.grado === fg) && (!fgr || g.grupo === fgr) && (!fe || g.escuela.toLowerCase().includes(fe)))
-      .map(g => ({ ...g, pctVictorias: g.partidas ? Math.round(g.victorias / g.partidas * 100) : 0, promedioRondas: g.partidas ? +(g.rondas / g.partidas).toFixed(1) : 0 }))
-      .sort((a, b) => (a.escuela + a.grado + a.grupo).localeCompare(b.escuela + b.grado + b.grupo));
+  if (ruta === '/api/ranking') {
+    const lista = Object.values(registro.perfiles)
+      .map(p => ({ nombre: p.nombre, partidas: p.partidas, victorias: p.victorias, derrotas: p.derrotas || 0, empates: p.empates || 0, rondas: p.rondas || 0 }))
+      .sort((a, b) => b.victorias - a.victorias || b.partidas - a.partidas)
+      .slice(0, 20);
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
     return res.end(JSON.stringify(lista));
   }
@@ -335,20 +263,20 @@ function finalizar(s, abandono) {
   if (s.estado === 'fin') return;
   s.estado = 'fin';
   clearTimeout(s.timer);
-  const candidatos = abandono ? s.jugadores.filter(j => j.conectado) : s.jugadores;
+  const conectados = s.jugadores.filter(j => j.conectado);
   let ganador = null;
-  if (candidatos.length === 1) ganador = candidatos[0];
-  else if (candidatos.length > 1) {
-    const mx = Math.max(...candidatos.map(j => j.puntos));
-    const top = candidatos.filter(j => j.puntos === mx);
+  if (abandono && conectados.length === 1) ganador = conectados[0];
+  else {
+    const mx = Math.max(...s.jugadores.map(j => j.puntos));
+    const top = s.jugadores.filter(j => j.puntos === mx);
     if (top.length === 1) ganador = top[0];
   }
   const fecha = new Date().toISOString();
-  registro.partidas.unshift({ fecha, sala: s.code, nivel: s.config.nivel, ops: s.config.ops, nombres: nombres(s), escuelas: s.jugadores.map(j => j.escuela || ''), grados: s.jugadores.map(j => j.grado || ''), grupos: s.jugadores.map(j => j.grupo || ''), puntos: puntos(s), ganador: ganador ? ganador.nombre : null, ganadorIdx: ganador ? ganador.idx : null });
+  registro.partidas.unshift({ fecha, sala: s.code, nivel: s.config.nivel, ops: s.config.ops, nombres: nombres(s), puntos: puntos(s), ganador: ganador ? ganador.nombre : null });
   registro.partidas = registro.partidas.slice(0, 500);
   s.jugadores.forEach(j => {
-    const clave = claveDe(j.nombre, j.escuela, j.grado, j.grupo);
-    const perfil = registro.perfiles[clave] || (registro.perfiles[clave] = { clave, nombre: j.nombre, escuela: j.escuela || '', grado: j.grado || '', grupo: j.grupo || '', partidas: 0, victorias: 0, derrotas: 0, empates: 0, rondas: 0 });
+    const clave = j.nombre.toLowerCase();
+    const perfil = registro.perfiles[clave] || (registro.perfiles[clave] = { nombre: j.nombre, partidas: 0, victorias: 0, derrotas: 0, empates: 0, rondas: 0 });
     perfil.nombre = j.nombre;
     perfil.partidas++;
     perfil.rondas += j.puntos;
@@ -359,10 +287,6 @@ function finalizar(s, abandono) {
   guardar();
   s.revancha = new Set();
   s.jugadores.forEach(j => send(j.ws, { t: 'fin', ganador: ganador ? ganador.idx : null, nombres: nombres(s), puntos: puntos(s), abandono }));
-}
-
-function sinRespuestasPendientes(s) {
-  return s.jugadores.filter(x => x.conectado && !s.r.bloq.has(x.idx)).length === 0;
 }
 
 function manejar(s, j, m) {
@@ -380,15 +304,13 @@ function manejar(s, j, m) {
     return;
   }
   if (m.t === 'start') {
-    if (s.estado === 'espera' && s.host === j && s.jugadores.length >= 2) { difundirSala(s); iniciar(s); }
+    if (s.estado === 'espera' && s.host === j && s.jugadores.length === 2) { difundirSala(s); iniciar(s); }
     return;
   }
   if (m.t === 'again') {
-    if (s.estado !== 'fin' || s.jugadores.length < 2) return;
-    const primera = s.revancha.size === 0;
+    if (s.estado !== 'fin' || s.jugadores.length !== 2) return;
     s.revancha.add(j.idx);
-    if (primera) s.jugadores.filter(x => x !== j).forEach(x => send(x.ws, { t: 'invita', nombre: j.nombre }));
-    if (s.revancha.size === s.jugadores.length) {
+    if (s.revancha.size === 2) {
       s.revancha = new Set();
       iniciar(s);
     } else {
@@ -400,7 +322,7 @@ function manejar(s, j, m) {
     if (String(m.val).trim() === s.r.ans) return cerrarRonda(s, j);
     s.r.bloq.add(j.idx);
     send(j.ws, { t: 'fallo' });
-    if (sinRespuestasPendientes(s)) cerrarRonda(s, null);
+    if (s.r.bloq.size >= s.jugadores.length) cerrarRonda(s, null);
   }
 }
 
@@ -412,20 +334,14 @@ wss.on('connection', ws => {
     if (m.t === 'join' && !j) {
       const code = String(m.sala || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12);
       if (!code) return send(ws, { t: 'err', msg: 'Escribe el código de la sala.' });
-      const escuela = String(m.escuela || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-      if (!escuela) return send(ws, { t: 'err', msg: 'Escribe el nombre de tu escuela.' });
-      if (m.consentimiento !== true) return send(ws, { t: 'err', msg: 'Se necesita la autorización de padre, madre o tutor. Marca la casilla.' });
-      const grado = String(m.grado || '');
-      const grupo = String(m.grupo || '').trim().toUpperCase().replace(/[^A-Z0-9Ñ]/g, '').slice(0, 3);
-      if (!GRADOS.includes(grado) || !grupo) return send(ws, { t: 'err', msg: 'Elige tu grado y escribe tu grupo.' });
       s = salas.get(code);
       if (!s) {
         s = { code, jugadores: [], estado: 'espera', host: null, revancha: new Set(), config: { ops: [...OPS], nivel: 'pr1', modo: 'opcion', tiempo: ajustes().tiempoDef, formato: 'cuentas' }, ronda: 0, r: null, timer: null };
         salas.set(code, s);
       }
       if (s.estado !== 'espera') return send(ws, { t: 'err', msg: 'Esa partida ya empezó. Usa otro código.' });
-      if (s.jugadores.length >= 4) return send(ws, { t: 'err', msg: 'La sala ya está llena (máximo 4 jugadores).' });
-      j = { ws, idx: s.jugadores.length, nombre: String(m.nombre || 'Jugador').trim().slice(0, 16) || 'Jugador', escuela, grado, grupo, conectado: true, puntos: 0 };
+      if (s.jugadores.length >= 2) return send(ws, { t: 'err', msg: 'La sala ya tiene dos jugadores.' });
+      j = { ws, idx: s.jugadores.length, nombre: String(m.nombre || 'Jugador').trim().slice(0, 16) || 'Jugador', conectado: true, puntos: 0 };
       s.jugadores.push(j);
       if (!s.host) s.host = j;
       difundirSala(s);
@@ -442,10 +358,7 @@ wss.on('connection', ws => {
       if (s.host === j) s.host = s.jugadores[0] || null;
       if (s.jugadores.some(x => x.conectado)) difundirSala(s);
     } else if (s.estado === 'juego') {
-      const conectados = s.jugadores.filter(x => x.conectado);
-      s.jugadores.forEach(x => send(x.ws, { t: 'salio', nombre: j.nombre }));
-      if (conectados.length < 2) finalizar(s, true);
-      else if (s.r && s.r.abierta && sinRespuestasPendientes(s)) cerrarRonda(s, null);
+      finalizar(s, true);
     }
     if (!s.jugadores.some(x => x.conectado)) salas.delete(s.code);
   });
