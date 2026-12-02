@@ -7,12 +7,15 @@ const PORT = process.env.PORT || 3000;
 const HTML = fs.readFileSync(path.join(__dirname, 'index.html'));
 const DATA_DIR = path.join(__dirname, 'datos');
 const DATA_FILE = path.join(DATA_DIR, 'registro.json');
-const TOTAL_RONDAS = 10;
-const TIEMPO_MIN = 5, TIEMPO_MAX = 60, TIEMPO_DEF = 15;
 const FORMATOS = ['cuentas', 'problemas', 'mixto'];
 
-let registro = { partidas: [], perfiles: {} };
+const AJUSTES_DEF = { rondas: 10, tiempoMin: 5, tiempoMax: 60, tiempoDef: 15 };
+let registro = { partidas: [], perfiles: {}, ajustes: { ...AJUSTES_DEF } };
 try { registro = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch (e) {}
+registro.ajustes = { ...AJUSTES_DEF, ...(registro.ajustes || {}) };
+const ajustes = () => registro.ajustes;
+const ADMIN_PASS = process.env.ADMIN_PASSWORD || '';
+const tokens = new Map();
 
 function guardar() {
   try {
@@ -22,11 +25,116 @@ function guardar() {
   } catch (e) { console.log('No pude guardar el registro:', e.message); }
 }
 
-const server = http.createServer((req, res) => {
+function leerCuerpo(req) {
+  return new Promise(resolve => {
+    let d = '';
+    req.on('data', c => { d += c; if (d.length > 1e6) req.destroy(); });
+    req.on('end', () => { try { resolve(JSON.parse(d || '{}')); } catch (e) { resolve({}); } });
+  });
+}
+function json(res, code, obj) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(obj));
+}
+function autorizado(req) {
+  const t = req.headers['x-admin-token'];
+  const v = t && tokens.get(t);
+  if (!v || v < Date.now()) { tokens.delete(t); return false; }
+  return true;
+}
+function recalcularPerfiles() {
+  const perfiles = {};
+  registro.partidas.forEach(p => {
+    p.nombres.forEach((n, i) => {
+      const k = n.toLowerCase();
+      const pf = perfiles[k] || (perfiles[k] = { nombre: n, partidas: 0, victorias: 0, derrotas: 0, empates: 0, rondas: 0 });
+      pf.partidas++;
+      pf.rondas += p.puntos[i] || 0;
+      if (p.ganador === null) pf.empates++;
+      else if (p.ganador === n) pf.victorias++;
+      else pf.derrotas++;
+    });
+  });
+  registro.perfiles = perfiles;
+  guardar();
+}
+
+async function rutaAdmin(req, res, ruta) {
+  if (!ADMIN_PASS) return json(res, 503, { error: 'Define la variable ADMIN_PASSWORD en el servidor.' });
+  if (ruta === '/api/admin/login' && req.method === 'POST') {
+    const b = await leerCuerpo(req);
+    const a = Buffer.from(String(b.password || '')), e = Buffer.from(ADMIN_PASS);
+    if (a.length !== e.length || !require('crypto').timingSafeEqual(a, e)) return json(res, 401, { error: 'Contraseña incorrecta' });
+    const token = require('crypto').randomBytes(24).toString('hex');
+    tokens.set(token, Date.now() + 8 * 3600 * 1000);
+    return json(res, 200, { token });
+  }
+  if (!autorizado(req)) return json(res, 401, { error: 'Sesión no válida. Vuelve a entrar.' });
+  const b = req.method === 'POST' ? await leerCuerpo(req) : {};
+  if (ruta === '/api/admin/resumen') {
+    return json(res, 200, {
+      usuarios: Object.values(registro.perfiles).sort((x, y) => y.partidas - x.partidas),
+      partidas: registro.partidas.slice(0, 300),
+      ajustes: ajustes(),
+      salas: salas.size,
+      totalPartidas: registro.partidas.length
+    });
+  }
+  if (ruta === '/api/admin/usuario/borrar') {
+    delete registro.perfiles[String(b.nombre || '').toLowerCase()];
+    guardar(); return json(res, 200, { ok: true });
+  }
+  if (ruta === '/api/admin/usuario/reiniciar') {
+    const pf = registro.perfiles[String(b.nombre || '').toLowerCase()];
+    if (pf) Object.assign(pf, { partidas: 0, victorias: 0, derrotas: 0, empates: 0, rondas: 0 });
+    guardar(); return json(res, 200, { ok: true });
+  }
+  if (ruta === '/api/admin/usuario/renombrar') {
+    const viejo = String(b.nombre || '').toLowerCase();
+    const nuevo = String(b.nuevo || '').trim().slice(0, 16);
+    const pf = registro.perfiles[viejo];
+    if (!pf || !nuevo) return json(res, 400, { error: 'Datos no válidos' });
+    delete registro.perfiles[viejo];
+    pf.nombre = nuevo;
+    registro.perfiles[nuevo.toLowerCase()] = pf;
+    registro.partidas.forEach(p => { p.nombres = p.nombres.map(n => n === b.nombre ? nuevo : n); if (p.ganador === b.nombre) p.ganador = nuevo; });
+    guardar(); return json(res, 200, { ok: true });
+  }
+  if (ruta === '/api/admin/partida/borrar') {
+    const i = Number(b.indice);
+    if (!Number.isInteger(i) || i < 0 || i >= registro.partidas.length) return json(res, 400, { error: 'Partida no válida' });
+    registro.partidas.splice(i, 1);
+    recalcularPerfiles();
+    return json(res, 200, { ok: true });
+  }
+  if (ruta === '/api/admin/ajustes') {
+    const a = ajustes();
+    const n = k => Math.round(Number(b[k]));
+    if (b.rondas !== undefined && n('rondas') >= 1 && n('rondas') <= 50) a.rondas = n('rondas');
+    if (b.tiempoMin !== undefined && n('tiempoMin') >= 3) a.tiempoMin = n('tiempoMin');
+    if (b.tiempoMax !== undefined && n('tiempoMax') <= 300) a.tiempoMax = n('tiempoMax');
+    if (a.tiempoMin > a.tiempoMax) a.tiempoMax = a.tiempoMin;
+    if (b.tiempoDef !== undefined) a.tiempoDef = Math.min(a.tiempoMax, Math.max(a.tiempoMin, n('tiempoDef')));
+    guardar(); return json(res, 200, { ok: true, ajustes: a });
+  }
+  if (ruta === '/api/admin/reiniciarRanking') {
+    registro.perfiles = {}; registro.partidas = []; guardar();
+    return json(res, 200, { ok: true });
+  }
+  return json(res, 404, { error: 'No existe' });
+}
+
+const server = http.createServer(async (req, res) => {
   const ruta = req.url.split('?')[0];
+  if (ruta.startsWith('/api/admin/')) return rutaAdmin(req, res, ruta);
+  if (ruta === '/admin') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end(fs.readFileSync(path.join(__dirname, 'admin.html')));
+  }
   if (ruta === '/api/ranking') {
     const lista = Object.values(registro.perfiles)
-      .sort((a, b) => b.victorias - a.victorias || b.rondas - a.rondas || b.partidas - a.partidas)
+      .map(p => ({ nombre: p.nombre, partidas: p.partidas, victorias: p.victorias, derrotas: p.derrotas || 0, empates: p.empates || 0, rondas: p.rondas || 0 }))
+      .sort((a, b) => b.victorias - a.victorias || b.partidas - a.partidas)
       .slice(0, 20);
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
     return res.end(JSON.stringify(lista));
@@ -132,12 +240,12 @@ function iniciar(s) {
 function nuevaRonda(s) {
   if (s.estado !== 'juego') return;
   s.ronda++;
-  if (s.ronda > TOTAL_RONDAS) return finalizar(s, false);
+  if (s.ronda > ajustes().rondas) return finalizar(s, false);
   const p = generar(s.config.ops, s.config.nivel, s.config.formato);
   const LIMITE_MS = s.config.tiempo * 1000;
   s.r = { ans: p.ans, bloq: new Set(), abierta: true, limite: Date.now() + LIMITE_MS };
   const opts = s.config.modo === 'opcion' ? p.opts : null;
-  s.jugadores.forEach(j => send(j.ws, { t: 'ronda', n: s.ronda, total: TOTAL_RONDAS, enun: p.q, opts, modo: s.config.modo, problema: p.problema, limite: LIMITE_MS, puntos: puntos(s), nombres: nombres(s) }));
+  s.jugadores.forEach(j => send(j.ws, { t: 'ronda', n: s.ronda, total: ajustes().rondas, enun: p.q, opts, modo: s.config.modo, problema: p.problema, limite: LIMITE_MS, puntos: puntos(s), nombres: nombres(s) }));
   clearTimeout(s.timer);
   s.timer = setTimeout(() => cerrarRonda(s, null), LIMITE_MS);
 }
@@ -177,7 +285,8 @@ function finalizar(s, abandono) {
     else perfil.derrotas = (perfil.derrotas || 0) + 1;
   });
   guardar();
-  s.jugadores.forEach(j => send(j.ws, { t: 'fin', ganador: ganador ? ganador.idx : null, nombres: nombres(s), puntos: puntos(s), host: s.host === j, abandono }));
+  s.revancha = new Set();
+  s.jugadores.forEach(j => send(j.ws, { t: 'fin', ganador: ganador ? ganador.idx : null, nombres: nombres(s), puntos: puntos(s), abandono }));
 }
 
 function manejar(s, j, m) {
@@ -189,7 +298,7 @@ function manejar(s, j, m) {
       if (m.modo === 'opcion' || m.modo === 'escribir') s.config.modo = m.modo;
       if (FORMATOS.includes(m.formato)) s.config.formato = m.formato;
       const t = Math.round(+m.tiempo);
-      if (!isNaN(t)) s.config.tiempo = Math.min(TIEMPO_MAX, Math.max(TIEMPO_MIN, t));
+      if (!isNaN(t)) s.config.tiempo = Math.min(ajustes().tiempoMax, Math.max(ajustes().tiempoMin, t));
       difundirSala(s);
     }
     return;
@@ -199,7 +308,14 @@ function manejar(s, j, m) {
     return;
   }
   if (m.t === 'again') {
-    if (s.estado === 'fin' && s.host === j && s.jugadores.length === 2) { s.estado = 'espera'; difundirSala(s); }
+    if (s.estado !== 'fin' || s.jugadores.length !== 2) return;
+    s.revancha.add(j.idx);
+    if (s.revancha.size === 2) {
+      s.revancha = new Set();
+      iniciar(s);
+    } else {
+      s.jugadores.forEach(x => send(x.ws, { t: 'revancha', listos: s.revancha.size, yo: s.revancha.has(x.idx) }));
+    }
     return;
   }
   if (m.t === 'resp' && s.estado === 'juego' && s.r && s.r.abierta && !s.r.bloq.has(j.idx)) {
@@ -220,7 +336,7 @@ wss.on('connection', ws => {
       if (!code) return send(ws, { t: 'err', msg: 'Escribe el código de la sala.' });
       s = salas.get(code);
       if (!s) {
-        s = { code, jugadores: [], estado: 'espera', host: null, config: { ops: [...OPS], nivel: 'pr1', modo: 'opcion', tiempo: TIEMPO_DEF, formato: 'cuentas' }, ronda: 0, r: null, timer: null };
+        s = { code, jugadores: [], estado: 'espera', host: null, revancha: new Set(), config: { ops: [...OPS], nivel: 'pr1', modo: 'opcion', tiempo: ajustes().tiempoDef, formato: 'cuentas' }, ronda: 0, r: null, timer: null };
         salas.set(code, s);
       }
       if (s.estado !== 'espera') return send(ws, { t: 'err', msg: 'Esa partida ya empezó. Usa otro código.' });
