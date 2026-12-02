@@ -1,27 +1,58 @@
-DUELO MATEMÁTICO - 2 JUGADORES EN LÍNEA
+DUELO MATEMÁTICO - CUENTAS DE MAESTRO Y ALUMNO
 
-ARCHIVOS: server.js, index.html, package.json
+ARCHIVOS: server.js, index.html, admin.html, package.json
+(Ahora admin.html es el panel de maestros y administradores: súbelo también.)
 
 PARA PUBLICARLO (Render)
-1. Sube server.js, index.html y package.json a GitHub.
+1. Sube server.js, index.html, admin.html y package.json a GitHub.
 2. En Render: New + > Web Service > elige el repositorio.
    - Build Command: npm install
    - Start Command: npm start
-   - Instance Type: Free
-3. Cuando diga "Live", usa el enlace que te da Render.
+3. En Environment agrega la variable ADMIN_PASSWORD (tu contraseña de administrador general).
+4. IMPORTANTE: las cuentas y el historial se guardan en datos/registro.json.
+   En el plan gratuito de Render ese archivo se borra al reiniciar o volver a publicar.
+   Opciones: (a) agregar un Disk de Render y poner la variable DATA_DIR con su ruta
+   (por ejemplo /var/data), o (b) descargar un respaldo seguido desde
+   Panel > Ajustes > Descargar respaldo (y restaurarlo con el botón de al lado).
 
 PARA PROBARLO EN TU COMPUTADORA
-1. Instala Node.js 18 o más nuevo.
-2. En esta carpeta ejecuta: npm install  y luego: npm start
-3. Abre http://localhost:3000
+1. Node.js 18 o más nuevo. En esta carpeta: npm install
+2. Windows (PowerShell):  $env:ADMIN_PASSWORD="miclave"; npm start
+   Mac/Linux:             ADMIN_PASSWORD=miclave npm start
+3. Juego: http://localhost:3000     Panel: http://localhost:3000/admin
 
-CÓMO JUGAR
-- El primero crea la sala y comparte el código o el enlace.
-- El segundo escribe su nombre y el código para unirse.
-- El anfitrión elige las operaciones y el nivel, y toca "Iniciar duelo".
-- Hay 10 rondas. Gana quien responda primero y correctamente. Si fallas,
-  esa ronda ya no puedes responder, pero tu rival sí.
-- Gana quien tenga más puntos al final.
+ROLES (todos entran en /admin con usuario y contraseña)
+- Administrador general: usuario "admin" + ADMIN_PASSWORD. Crea escuelas, administradores
+  escolares, ajustes, respaldo.
+- Administrador escolar: ve las escuelas que le asignes (puede ser más de una): sus
+  maestros, grupos, alumnos, apoyo y reportes. Crea maestros y grupos.
+- Maestro: ve solo los grupos que tiene asignados (o que él mismo crea). Crea alumnos,
+  importa listas, ve progreso, apoyo y reportes.
+- Alumno: entra en la página del juego con su usuario y su código personal.
 
+PASO A PASO
+1. Administrador general: crea la escuela y las cuentas de administrador escolar/maestros.
+2. Maestro: pestaña Grupos > crear grupo (el nombre es libre).
+3. Pestaña Alumnos: "Crear alumno" o "Importar lista (Excel o CSV)": una columna con el
+   nombre completo. Se genera usuario y código para cada niño; descarga o imprime la lista
+   en ese momento (los códigos no se vuelven a mostrar; si se pierde, "Nuevo código").
+4. Los alumnos entran con usuario + código. Solo juegan con compañeros de su misma escuela.
+   Una cuenta no puede jugar en dos dispositivos a la vez.
+   Después de 5 intentos fallidos se bloquea el acceso por un minuto.
+
+PANEL DEL MAESTRO
+- Progreso individual: por operación y nivel, con fecha de primera práctica y fecha en que
+  se dominó el nivel (por defecto 80% de aciertos con al menos 10 intentos; configurable).
+- Necesitan apoyo: alumnos con menos de 60% de aciertos en una operación, con al menos
+  5 intentos (configurable y ajustable en la propia pestaña).
+- Reportes: Excel (resumen, progreso, apoyo), PDF del grupo y PDF por alumno (una hoja
+  cada uno, para juntas de padres). Requiere internet para cargar las librerías de exportación.
+
+NOTAS
+- Ya no se pide grado, grupo ni escuela al alumno. Los "grupos" y "escuelas" existen solo como
+  organización interna para que cada maestro o administrador vea lo que le toca.
+- % de aciertos = respuestas correctas entre respuestas contestadas. Las rondas en que el
+  alumno no alcanzó a contestar no cuentan como error.
+- Las partidas anteriores (sin cuentas) se archivan y no cuentan en las nuevas estadísticas.
+- En el juego se muestra el nombre corto (ej. "Ana L.") y el ranking es solo del grupo.
 NIVELES: Principiante 1 y 2, Intermedio 1 y 2, Avanzado 1, 2 y 3.
-Los resultados se guardan en datos/registro.json y se ven en "Ver ranking".

@@ -3,17 +3,21 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Administración · Duelo Matemático</title>
+<title>Panel · Duelo Matemático</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <style>
 * { box-sizing:border-box; }
 body { margin:0; font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif; background:#f1f5f9; color:#0f172a; }
 .oculto { display:none !important; }
-header { background:#0f172a; color:#fff; padding:14px 22px; display:flex; justify-content:space-between; align-items:center; }
+header { background:#0f172a; color:#fff; padding:12px 22px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
 header h1 { font-size:1.05rem; margin:0; font-weight:700; }
-header button { background:transparent; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:6px 12px; cursor:pointer; font:inherit; font-size:.85rem; }
-main { max-width:1100px; margin:0 auto; padding:22px; }
-.tabs { display:flex; gap:4px; border-bottom:2px solid #e2e8f0; margin-bottom:18px; }
-.tab { background:none; border:none; padding:10px 16px; font:inherit; font-weight:600; color:#64748b; cursor:pointer; border-bottom:3px solid transparent; margin-bottom:-2px; }
+header small { color:#94a3b8; display:block; font-weight:400; }
+header button { background:transparent; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:6px 12px; cursor:pointer; font:inherit; font-size:.85rem; margin-left:6px; }
+main { max-width:1150px; margin:0 auto; padding:22px; }
+.tabs { display:flex; gap:4px; border-bottom:2px solid #e2e8f0; margin-bottom:18px; flex-wrap:wrap; }
+.tab { background:none; border:none; padding:10px 14px; font:inherit; font-weight:600; color:#64748b; cursor:pointer; border-bottom:3px solid transparent; margin-bottom:-2px; }
 .tab.on { color:#1d4ed8; border-bottom-color:#1d4ed8; }
 .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:18px; }
 .stat { background:#fff; border:1px solid #e2e8f0; border-radius:10px; padding:14px 16px; }
@@ -24,221 +28,466 @@ main { max-width:1100px; margin:0 auto; padding:22px; }
 table { width:100%; border-collapse:collapse; font-size:.9rem; }
 th { text-align:left; font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; color:#64748b; padding:8px; border-bottom:2px solid #e2e8f0; }
 td { padding:9px 8px; border-bottom:1px solid #f1f5f9; vertical-align:middle; }
-td.num { text-align:center; }
-.btn { padding:6px 10px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; font:inherit; font-size:.8rem; cursor:pointer; margin-right:4px; white-space:nowrap; }
+.num { text-align:center; }
+.btn { padding:6px 10px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; font:inherit; font-size:.8rem; cursor:pointer; margin:2px 4px 2px 0; white-space:nowrap; }
 .btn:hover { border-color:#1d4ed8; color:#1d4ed8; }
 .btn.peligro { color:#b91c1c; border-color:#fecaca; }
-.btn.peligro:hover { background:#fef2f2; border-color:#b91c1c; color:#b91c1c; }
+.btn.peligro:hover { background:#fef2f2; border-color:#b91c1c; }
 .btn.primario { background:#1d4ed8; color:#fff; border-color:#1d4ed8; padding:9px 16px; font-size:.9rem; }
 .btn.primario:hover { background:#1e40af; color:#fff; }
-.fila { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+.fila { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; margin-bottom:12px; }
 label.campo { font-size:.85rem; color:#475569; display:flex; flex-direction:column; gap:4px; }
-input[type=text], input[type=password], input[type=number] { padding:9px 10px; border:1px solid #cbd5e1; border-radius:6px; font:inherit; width:150px; }
+input[type=text], input[type=password], input[type=number], select { padding:9px 10px; border:1px solid #cbd5e1; border-radius:6px; font:inherit; min-width:150px; background:#fff; }
 .login { max-width:340px; margin:80px auto; }
 .msg { font-size:.9rem; min-height:1.3em; margin-top:8px; }
-.msg.err { color:#b91c1c; }
-.msg.ok { color:#15803d; }
+.msg.err { color:#b91c1c; } .msg.ok { color:#15803d; }
 .vacio { color:#64748b; text-align:center; padding:18px; }
+.nota { color:#64748b; font-size:.88rem; margin:0 0 12px; }
 .chip { display:inline-block; padding:2px 8px; border-radius:999px; background:#e0e7ff; color:#3730a3; font-size:.78rem; font-weight:600; }
+.chip.rojo { background:#fee2e2; color:#991b1b; } .chip.verde { background:#dcfce7; color:#166534; } .chip.gris { background:#e2e8f0; color:#475569; }
 .scroll { overflow-x:auto; }
+.modal { position:fixed; inset:0; background:rgba(15,23,42,.55); display:flex; align-items:flex-start; justify-content:center; padding:30px 14px; overflow:auto; z-index:20; }
+.modal > div { background:#fff; border-radius:12px; padding:20px; width:100%; max-width:820px; }
+.modal h2 { margin-top:0; }
+.barra { height:8px; background:#e2e8f0; border-radius:4px; overflow:hidden; min-width:70px; }
+.barra i { display:block; height:100%; }
+@media print { body * { visibility:hidden; } #modalCred, #modalCred * { visibility:visible; } #modalCred { position:absolute; inset:0; background:#fff; } .noprint { display:none !important; } }
 </style>
 </head>
 <body>
 
 <div id="login" class="login card">
-  <h2>Acceso de administrador</h2>
-  <label class="campo">Contraseña
-    <input type="password" id="pass" placeholder="••••••••" style="width:100%">
-  </label>
+  <h2>Panel de maestros y administradores</h2>
+  <label class="campo">Usuario<input type="text" id="usr" autocomplete="username" style="width:100%"></label>
+  <label class="campo" style="margin-top:10px">Contraseña<input type="password" id="pass" autocomplete="current-password" style="width:100%"></label>
   <div style="margin-top:14px"><button class="btn primario" id="entrar" style="width:100%">Entrar</button></div>
   <div class="msg err" id="errLogin"></div>
+  <p class="nota" style="margin-top:10px">Administrador general: usuario <b>admin</b> y la contraseña de ADMIN_PASSWORD.</p>
 </div>
 
 <div id="panel" class="oculto">
   <header>
-    <h1>⚔️ Administración · Duelo Matemático</h1>
-    <button id="salir">Cerrar sesión</button>
+    <h1>⚔️ Duelo Matemático<small id="quien"></small></h1>
+    <div><button id="miClave">Cambiar mi contraseña</button><button id="salir">Cerrar sesión</button></div>
   </header>
   <main>
     <div class="stats">
-      <div class="stat"><div class="n" id="stUsuarios">0</div><div class="l">Usuarios</div></div>
-      <div class="stat"><div class="n" id="stPartidas">0</div><div class="l">Partidas registradas</div></div>
+      <div class="stat"><div class="n" id="stAlumnos">0</div><div class="l">Alumnos</div></div>
+      <div class="stat"><div class="n" id="stGrupos">0</div><div class="l">Grupos</div></div>
       <div class="stat"><div class="n" id="stSalas">0</div><div class="l">Salas activas</div></div>
     </div>
-
-    <div class="tabs">
-      <button class="tab on" data-tab="usuarios">Usuarios</button>
-      <button class="tab" data-tab="partidas">Partidas</button>
-      <button class="tab" data-tab="ajustes">Ajustes del juego</button>
-    </div>
-
-    <section id="tab-usuarios" class="card">
-      <h2>Usuarios registrados</h2>
-      <div class="scroll"><table>
-        <thead><tr><th>Nombre</th><th>Escuela</th><th>Grado</th><th>Grupo</th><th class="num">Partidas</th><th class="num">Victorias</th><th class="num">Derrotas</th><th class="num">Empates</th><th class="num">Rondas ganadas</th><th></th></tr></thead>
-        <tbody id="tbUsuarios"></tbody>
-      </table></div>
-      <div id="vacioUsuarios" class="vacio oculto">Aún no hay usuarios registrados.</div>
-    </section>
-
-    <section id="tab-partidas" class="card oculto">
-      <h2>Historial de partidas</h2>
-      <div class="scroll"><table>
-        <thead><tr><th>Fecha</th><th>Sala</th><th>Jugadores</th><th>Marcador</th><th>Ganador</th><th>Nivel</th><th></th></tr></thead>
-        <tbody id="tbPartidas"></tbody>
-      </table></div>
-      <div id="vacioPartidas" class="vacio oculto">Aún no hay partidas.</div>
-    </section>
-
-    <section id="tab-ajustes" class="card oculto">
-      <h2>Ajustes del juego</h2>
-      <p style="margin:0 0 14px;color:#64748b;font-size:.9rem">Los cambios aplican a las partidas nuevas. Las que ya están en curso no cambian.</p>
-      <div class="fila">
-        <label class="campo">Rondas por partida<input type="number" id="aRondas" min="1" max="50"></label>
-        <label class="campo">Tiempo mínimo (s)<input type="number" id="aTMin" min="3"></label>
-        <label class="campo">Tiempo máximo (s)<input type="number" id="aTMax" max="300"></label>
-        <label class="campo">Tiempo por defecto (s)<input type="number" id="aTDef" min="3"></label>
-      </div>
-      <button class="btn primario" id="guardarAjustes">Guardar ajustes</button>
-      <div class="msg" id="msgAjustes"></div>
-
-      <hr style="border:none;border-top:1px solid #e2e8f0;margin:22px 0">
-      <h2 style="color:#b91c1c">Zona de peligro</h2>
-      <p style="margin:0 0 12px;color:#64748b;font-size:.9rem">Borra todos los usuarios y el historial de partidas. No se puede deshacer.</p>
-      <button class="btn peligro" id="reiniciarTodo">Reiniciar todo el ranking</button>
-    </section>
+    <div class="tabs" id="tabs"></div>
+    <div id="vista"></div>
   </main>
 </div>
 
+<div id="modalCred" class="modal oculto"><div id="credBox"></div></div>
+<div id="modalAlumno" class="modal oculto"><div id="alumnoBox"></div></div>
+
 <script>
 const $ = id => document.getElementById(id);
-let token = sessionStorage.getItem('admTok') || '';
-let datos = null;
-
-function escapar(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+const OPN = { suma: 'Suma', resta: 'Resta', mult: 'Multiplicación', div: 'División' };
+const ROL = { general: 'Administrador general', admin: 'Administrador escolar', maestro: 'Maestro/a' };
+let token = sessionStorage.getItem('admTok') || '', D = null, tab = 'alumnos', filtroGrupo = '', cred = null;
+const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fecha = iso => iso ? new Date(iso).toLocaleDateString('es-MX') : '—';
+const fechaHora = iso => new Date(iso).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
+const rolActual = () => D.yo.rol;
+const escNombre = id => (D.escuelas.find(e => e.id === id) || {}).nombre || '';
+const grupoNombre = id => (D.grupos.find(g => g.id === id) || {}).nombre || '';
 
 async function api(ruta, cuerpo) {
-  const r = await fetch(ruta, {
-    method: cuerpo ? 'POST' : 'GET',
-    headers: { 'Content-Type': 'application/json', 'x-admin-token': token },
-    body: cuerpo ? JSON.stringify(cuerpo) : undefined
-  });
+  const r = await fetch(ruta, { method: cuerpo ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'x-token': token }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) { salir(); throw new Error(j.error || 'Sesión no válida'); }
   if (!r.ok) throw new Error(j.error || 'Error');
   return j;
 }
-
-function mostrarPanel() { $('login').classList.add('oculto'); $('panel').classList.remove('oculto'); }
-function salir() {
-  token = ''; sessionStorage.removeItem('admTok');
-  $('panel').classList.add('oculto'); $('login').classList.remove('oculto');
-}
-
+function salir() { token = ''; sessionStorage.removeItem('admTok'); $('panel').classList.add('oculto'); $('login').classList.remove('oculto'); }
 async function entrar() {
   $('errLogin').textContent = '';
   try {
-    const r = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('pass').value }) });
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: $('usr').value, clave: $('pass').value }) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error);
-    token = j.token; sessionStorage.setItem('admTok', token);
-    $('pass').value = '';
-    mostrarPanel();
+    if (j.rol === 'alumno') throw new Error('Esta cuenta es de alumno. Entra desde la página del juego.');
+    token = j.token; sessionStorage.setItem('admTok', token); $('pass').value = '';
     await cargar();
   } catch (e) { $('errLogin').textContent = e.message || 'No pude entrar'; }
 }
-
 async function cargar() {
-  try {
-    datos = await api('/api/admin/resumen');
-    $('stUsuarios').textContent = datos.usuarios.length;
-    $('stPartidas').textContent = datos.totalPartidas;
-    $('stSalas').textContent = datos.salas;
-    pintarUsuarios();
-    pintarPartidas();
-    pintarAjustes();
-  } catch (e) { alert(e.message); }
+  D = await api('/api/panel/resumen');
+  $('login').classList.add('oculto'); $('panel').classList.remove('oculto');
+  $('quien').textContent = D.yo.nombre + ' · ' + ROL[D.yo.rol];
+  $('stAlumnos').textContent = D.alumnos.length; $('stGrupos').textContent = D.grupos.length; $('stSalas').textContent = D.salas;
+  if (filtroGrupo && !D.grupos.some(g => g.id === filtroGrupo)) filtroGrupo = '';
+  pintarTabs(); await pintar();
+}
+function tabsRol() {
+  const r = rolActual();
+  const t = [['alumnos', 'Alumnos'], ['apoyo', 'Necesitan apoyo'], ['reportes', 'Reportes'], ['grupos', 'Grupos']];
+  if (r !== 'maestro') t.push(['maestros', 'Maestros']);
+  if (r === 'general') t.push(['escuelas', 'Escuelas y administradores']);
+  t.push(['partidas', 'Partidas']);
+  if (r === 'general') t.push(['ajustes', 'Ajustes']);
+  return t;
+}
+function pintarTabs() {
+  const t = tabsRol(); if (!t.some(x => x[0] === tab)) tab = 'alumnos';
+  $('tabs').innerHTML = t.map(([k, n]) => `<button class="tab${k === tab ? ' on' : ''}" data-tab="${k}">${n}</button>`).join('');
+}
+async function pintar() {
+  const f = { alumnos: vAlumnos, apoyo: vApoyo, reportes: vReportes, grupos: vGrupos, maestros: vMaestros, escuelas: vEscuelas, partidas: vPartidas, ajustes: vAjustes }[tab];
+  $('vista').innerHTML = await f();
+  if (tab === 'apoyo') cargarApoyo();
+  if (tab === 'grupos') actualizarMaestrosSel();
+}
+const optsGrupos = (sel, todos) => (todos ? '<option value="">Todos mis grupos</option>' : '') +
+  D.grupos.map(g => `<option value="${g.id}"${g.id === sel ? ' selected' : ''}>${esc(g.nombre)}${rolActual() !== 'maestro' ? ' · ' + esc(escNombre(g.escuelaId)) : ''}</option>`).join('');
+const pctBarra = p => p == null ? '—' : `<div style="display:flex;align-items:center;gap:6px"><div class="barra"><i style="width:${p}%;background:${p < D.ajustes.apoyoPct ? '#ef4444' : p >= D.ajustes.dominioPct ? '#22c55e' : '#f59e0b'}"></i></div><b>${p}%</b></div>`;
+const sinGrupos = () => `<div class="card"><div class="vacio">Primero crea un grupo en la pestaña “Grupos”${rolActual() === 'general' ? ' (y antes una escuela, en “Escuelas y administradores”)' : ''}.</div></div>`;
+
+// ---------- Alumnos ----------
+function vAlumnos() {
+  if (!D.grupos.length) return sinGrupos();
+  const al = D.alumnos.filter(a => !filtroGrupo || a.grupoId === filtroGrupo);
+  return `<div class="card"><h2>Alumnos</h2>
+    <p class="nota">Cada alumno entra con su <b>usuario</b> y un <b>código personal</b> que se genera aquí. El código se muestra una sola vez al crearlo; si se pierde, usa “Nuevo código”.</p>
+    <div class="fila">
+      <label class="campo">Grupo<select id="fGrupo">${optsGrupos(filtroGrupo, true)}</select></label>
+      <label class="campo">Nombre completo del alumno<input type="text" id="nuevoNombre" style="width:250px"></label>
+      <button class="btn primario" data-acc="alumnoNuevo">➕ Crear alumno</button>
+      <button class="btn primario" data-acc="importar" style="background:#15803d;border-color:#15803d">📥 Importar lista (Excel o CSV)</button>
+      <input type="file" id="archivo" accept=".xlsx,.xls,.csv" class="oculto">
+    </div>
+    <p class="nota">Para importar: una columna con el nombre completo (o apellidos y nombre en columnas separadas). Se crean en el grupo elegido arriba.</p>
+    <div class="scroll"><table><thead><tr><th>Alumno</th><th>Usuario</th><th>Grupo</th><th class="num">Partidas</th><th class="num">Victorias</th><th>Aciertos</th><th></th></tr></thead><tbody>
+    ${al.map(a => `<tr><td><b>${esc(a.nombre)}</b>${a.activo ? '' : ' <span class="chip gris">inactivo</span>'}</td><td>${esc(a.usuario)}</td><td>${esc(grupoNombre(a.grupoId))}</td><td class="num">${a.partidas}</td><td class="num">${a.victorias}</td><td>${pctBarra(a.pct)}</td>
+      <td><button class="btn" data-acc="progreso" data-id="${a.id}">📈 Progreso</button><button class="btn" data-acc="nuevaClave" data-id="${a.id}">🔑 Nuevo código</button><button class="btn" data-acc="renombrar" data-id="${a.id}">✏️</button><button class="btn" data-acc="mover" data-id="${a.id}">Mover</button><button class="btn" data-acc="activar" data-id="${a.id}" data-v="${a.activo ? 0 : 1}">${a.activo ? 'Desactivar' : 'Activar'}</button><button class="btn peligro" data-acc="borrar" data-id="${a.id}">Borrar</button></td></tr>`).join('')}
+    </tbody></table></div>${al.length ? '' : '<div class="vacio">Aún no hay alumnos en este grupo.</div>'}</div>`;
 }
 
-function pintarUsuarios() {
-  const tb = $('tbUsuarios');
-  tb.innerHTML = '';
-  $('vacioUsuarios').classList.toggle('oculto', datos.usuarios.length > 0);
-  datos.usuarios.forEach(u => {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `<td><b>${escapar(u.nombre)}</b></td><td>${escapar(u.escuela || '-')}</td><td>${escapar(u.grado || '-')}°</td><td>${escapar(u.grupo || '-')}</td><td class="num">${u.partidas}</td><td class="num">${u.victorias}</td><td class="num">${u.derrotas || 0}</td><td class="num">${u.empates || 0}</td><td class="num">${u.rondas || 0}</td><td></td>`;
-    const td = tr.lastElementChild;
-    td.appendChild(boton('Renombrar', () => accion('/api/admin/usuario/renombrar', { clave: u.clave, nuevo: prompt('Nuevo nombre para ' + u.nombre + ':', u.nombre) }, '¿Renombrar?')));
-    td.appendChild(boton('Reiniciar stats', () => accion('/api/admin/usuario/reiniciar', { clave: u.clave }, '¿Poner en cero las estadísticas de ' + u.nombre + '?')));
-    td.appendChild(boton('Borrar', () => accion('/api/admin/usuario/borrar', { clave: u.clave }, '¿Borrar a ' + u.nombre + ' del ranking?'), true));
-    tb.appendChild(tr);
+// ---------- Necesitan apoyo ----------
+function vApoyo() {
+  if (!D.grupos.length) return sinGrupos();
+  return `<div class="card"><h2>Alumnos que necesitan apoyo</h2>
+    <p class="nota">Se marca a un alumno cuando su porcentaje de aciertos en una operación es menor al umbral, con un mínimo de intentos para que el dato sea confiable.</p>
+    <div class="fila">
+      <label class="campo">Grupo<select id="apGrupo">${optsGrupos(filtroGrupo, true)}</select></label>
+      <label class="campo">Aciertos menores a (%)<input type="number" id="apPct" min="1" max="100" value="${D.ajustes.apoyoPct}" style="width:140px"></label>
+      <label class="campo">Mínimo de intentos<input type="number" id="apMin" min="1" max="100" value="${D.ajustes.apoyoMin}" style="width:140px"></label>
+      <button class="btn primario" data-acc="aplicarApoyo">Actualizar</button>
+    </div>
+    <div id="apoyoRes"><div class="vacio">Cargando…</div></div></div>`;
+}
+async function cargarApoyo() {
+  const q = new URLSearchParams({ grupoId: $('apGrupo').value, pct: $('apPct').value, min: $('apMin').value });
+  const r = await api('/api/panel/apoyo?' + q);
+  $('apoyoRes').innerHTML = r.apoyo.length ? `<div class="scroll"><table><thead><tr><th>Alumno</th><th>Grupo</th><th>Operación</th><th class="num">Intentos</th><th class="num">Aciertos</th><th>% aciertos</th><th>Última práctica</th><th></th></tr></thead><tbody>
+    ${r.apoyo.map(a => `<tr><td><b>${esc(a.nombre)}</b></td><td>${esc(grupoNombre(a.grupoId))}</td><td><span class="chip rojo">${OPN[a.op]}</span></td><td class="num">${a.intentos}</td><td class="num">${a.aciertos}</td><td>${pctBarra(a.pct)}</td><td>${fecha(a.ultima)}</td><td><button class="btn" data-acc="progreso" data-id="${a.id}">📈 Ver progreso</button></td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="vacio">🎉 Nadie está por debajo de ${r.pct}% con al menos ${r.min} intentos.</div>`;
+}
+
+// ---------- Reportes ----------
+function vReportes() {
+  if (!D.grupos.length) return sinGrupos();
+  return `<div class="card"><h2>Reportes para juntas de padres</h2>
+    <p class="nota">Los reportes incluyen resumen por alumno, progreso por operación y nivel con fechas, y los alumnos que necesitan apoyo.</p>
+    <div class="fila"><label class="campo">Grupo<select id="rpGrupo">${optsGrupos(filtroGrupo, true)}</select></label></div>
+    <button class="btn primario" data-acc="repExcel">📊 Descargar Excel</button>
+    <button class="btn primario" data-acc="repPdf">📄 PDF del grupo</button>
+    <button class="btn primario" data-acc="repPdfAlumnos">🧾 PDF por alumno (una hoja cada uno)</button>
+    <div class="msg" id="msgRep"></div></div>`;
+}
+async function datosReporte(extra) {
+  const q = new URLSearchParams(extra || { grupoId: $('rpGrupo').value });
+  return api('/api/panel/reporte?' + q);
+}
+const lib = () => { if (!window.XLSX || !window.jspdf) throw new Error('No cargaron las librerías de exportación. Revisa tu conexión a internet.'); };
+function excelReporte(R, nombre) {
+  lib();
+  const wb = XLSX.utils.book_new();
+  const add = (n, filas) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas.length ? filas : [{ Aviso: 'Sin datos' }]), n);
+  add('Resumen', R.alumnos.map(a => ({ Alumno: a.nombre, Escuela: a.escuela, Grupo: a.grupo, Maestro: a.maestro, Partidas: a.partidas, Victorias: a.victorias, Derrotas: a.derrotas, Empates: a.empates, Aciertos: a.aciertos, Errores: a.errores, '% aciertos': a.pct == null ? '' : a.pct })));
+  add('Progreso', R.detalle.map(d => ({ Alumno: d.alumno, Grupo: d.grupo, Operación: OPN[d.op], Nivel: d.nivelNom, Intentos: d.intentos, Aciertos: d.aciertos, '% aciertos': d.pct, 'Primera práctica': fecha(d.inicio), 'Nivel dominado el': fecha(d.dominio), 'Última práctica': fecha(d.ultima) })));
+  add('Necesitan apoyo', R.apoyo.map(a => ({ Alumno: a.nombre, Grupo: a.grupo, Operación: OPN[a.op], Intentos: a.intentos, Aciertos: a.aciertos, '% aciertos': a.pct, 'Última práctica': fecha(a.ultima) })));
+  XLSX.writeFile(wb, nombre + '.xlsx');
+}
+function pdfBase(titulo, sub) {
+  const doc = new jspdf.jsPDF();
+  doc.setFontSize(16); doc.text(titulo, 14, 18);
+  doc.setFontSize(10); doc.setTextColor(100); doc.text(sub, 14, 25); doc.setTextColor(0);
+  return doc;
+}
+function pdfReporte(R, nombre) {
+  lib();
+  const doc = pdfBase('Reporte de Duelo Matemático', 'Generado el ' + fecha(R.generado) + ' · ' + R.alumnos.length + ' alumnos');
+  doc.autoTable({ startY: 30, head: [['Alumno', 'Grupo', 'Partidas', 'Victorias', 'Aciertos', 'Errores', '% aciertos']], body: R.alumnos.map(a => [a.nombre, a.grupo, a.partidas, a.victorias, a.aciertos, a.errores, a.pct == null ? '—' : a.pct + '%']), styles: { fontSize: 9 }, headStyles: { fillColor: [29, 78, 216] } });
+  doc.setFontSize(13); doc.text('Alumnos que necesitan apoyo (menos de ' + R.pct + '% con al menos ' + R.min + ' intentos)', 14, doc.lastAutoTable.finalY + 12);
+  doc.autoTable({ startY: doc.lastAutoTable.finalY + 16, head: [['Alumno', 'Grupo', 'Operación', 'Intentos', '% aciertos']], body: R.apoyo.length ? R.apoyo.map(a => [a.nombre, a.grupo, OPN[a.op], a.intentos, a.pct + '%']) : [['Ningún alumno por debajo del umbral', '', '', '', '']], styles: { fontSize: 9 }, headStyles: { fillColor: [185, 28, 28] } });
+  doc.save(nombre + '.pdf');
+}
+function pdfPorAlumno(R, nombre) {
+  lib();
+  const doc = new jspdf.jsPDF();
+  R.alumnos.forEach((a, i) => {
+    if (i) doc.addPage();
+    doc.setFontSize(16); doc.text('Progreso en Duelo Matemático', 14, 18);
+    doc.setFontSize(12); doc.text(a.nombre, 14, 28);
+    doc.setFontSize(10); doc.setTextColor(100); doc.text([a.escuela, a.grupo, a.maestro ? 'Maestro/a: ' + a.maestro : ''].filter(Boolean).join(' · ') + ' · ' + fecha(R.generado), 14, 34); doc.setTextColor(0);
+    doc.text(`Partidas: ${a.partidas}   Victorias: ${a.victorias}   Derrotas: ${a.derrotas}   Empates: ${a.empates}   Aciertos: ${a.pct == null ? '—' : a.pct + '%'}`, 14, 42);
+    const det = R.detalle.filter(d => d.alumno === a.nombre && d.grupo === a.grupo);
+    doc.autoTable({ startY: 48, head: [['Operación', 'Nivel', 'Intentos', '% aciertos', 'Primera práctica', 'Nivel dominado']], body: det.length ? det.map(d => [OPN[d.op], d.nivelNom, d.intentos, d.pct + '%', fecha(d.inicio), d.dominio ? fecha(d.dominio) : 'En progreso']) : [['Aún sin práctica', '', '', '', '', '']], styles: { fontSize: 9 }, headStyles: { fillColor: [29, 78, 216] } });
+    const ap = R.apoyo.filter(x => x.id === a.id);
+    if (ap.length) doc.text('Conviene reforzar: ' + ap.map(x => OPN[x.op] + ' (' + x.pct + '%)').join(', '), 14, doc.lastAutoTable.finalY + 10);
   });
+  doc.save(nombre + '.pdf');
 }
 
-function pintarPartidas() {
-  const tb = $('tbPartidas');
-  tb.innerHTML = '';
-  $('vacioPartidas').classList.toggle('oculto', datos.partidas.length > 0);
-  datos.partidas.forEach((p, i) => {
-    const fecha = new Date(p.fecha).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
-    const marcador = p.nombres.map((n, k) => `${escapar(n)} ${p.puntos[k]}`).join(' · ');
-    const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${fecha}</td><td><span class="chip">${escapar(p.sala)}</span></td><td>${p.nombres.map(escapar).join(' vs ')}</td><td>${marcador}</td><td>${p.ganador ? escapar(p.ganador) : 'Empate'}</td><td>${escapar(p.nivel || '')}</td><td></td>`;
-    tr.lastElementChild.appendChild(boton('Borrar', () => accion('/api/admin/partida/borrar', { indice: i }, '¿Borrar esta partida? Las estadísticas se recalcularán.'), true));
-    tb.appendChild(tr);
-  });
+// ---------- Grupos ----------
+function vGrupos() {
+  const r = rolActual(), nm = r !== 'maestro';
+  const cuantos = id => D.alumnos.filter(a => a.grupoId === id).length;
+  return `<div class="card"><h2>Grupos</h2>
+    ${nm && !D.escuelas.length ? '<div class="vacio">Crea primero una escuela.</div>' : `
+    <div class="fila">
+      <label class="campo">Nombre del grupo<input type="text" id="gNombre" style="width:220px" placeholder="ej. Matemáticas A"></label>
+      ${nm ? `<label class="campo">Escuela<select id="gEsc">${D.escuelas.map(e => `<option value="${e.id}">${esc(e.nombre)}</option>`).join('')}</select></label>
+      <label class="campo">Maestro/a<select id="gMae"></select></label>` : ''}
+      <button class="btn primario" data-acc="grupoNuevo">➕ Crear grupo</button></div>`}
+    <div class="scroll"><table><thead><tr><th>Grupo</th>${nm ? '<th>Escuela</th><th>Maestro/a</th>' : ''}<th class="num">Alumnos</th><th></th></tr></thead><tbody>
+    ${D.grupos.map(g => `<tr><td><b>${esc(g.nombre)}</b></td>${nm ? `<td>${esc(escNombre(g.escuelaId))}</td><td>${esc(g.maestro) || '<span class="chip gris">sin asignar</span>'}</td>` : ''}<td class="num">${cuantos(g.id)}</td>
+      <td>${nm ? `<button class="btn" data-acc="asignar" data-id="${g.id}">Asignar maestro</button>` : ''}<button class="btn peligro" data-acc="grupoBorrar" data-id="${g.id}">Borrar</button></td></tr>`).join('')}</tbody></table></div>
+    ${D.grupos.length ? '' : '<div class="vacio">Aún no hay grupos.</div>'}</div>`;
+}
+function actualizarMaestrosSel() {
+  const e = $('gEsc'), m = $('gMae'); if (!e || !m) return;
+  const fill = () => { m.innerHTML = '<option value="">— sin asignar —</option>' + D.maestros.filter(x => x.escuelaId === e.value).map(x => `<option value="${x.id}">${esc(x.nombre)}</option>`).join(''); };
+  e.onchange = fill; fill();
 }
 
-function pintarAjustes() {
-  const a = datos.ajustes;
-  $('aRondas').value = a.rondas;
-  $('aTMin').value = a.tiempoMin;
-  $('aTMax').value = a.tiempoMax;
-  $('aTDef').value = a.tiempoDef;
+// ---------- Maestros ----------
+function vMaestros() {
+  const cuantos = id => D.grupos.filter(g => g.maestroId === id).length;
+  return `<div class="card"><h2>Maestros</h2>
+    ${D.escuelas.length ? `<div class="fila"><label class="campo">Nombre del maestro/a<input type="text" id="mNombre" style="width:250px"></label>
+      <label class="campo">Escuela<select id="mEsc">${D.escuelas.map(e => `<option value="${e.id}">${esc(e.nombre)}</option>`).join('')}</select></label>
+      <button class="btn primario" data-acc="maestroNuevo">➕ Crear cuenta de maestro</button></div>` : '<div class="vacio">Crea primero una escuela.</div>'}
+    <div class="scroll"><table><thead><tr><th>Maestro/a</th><th>Usuario</th><th>Escuela</th><th class="num">Grupos</th><th></th></tr></thead><tbody>
+    ${D.maestros.map(m => `<tr><td><b>${esc(m.nombre)}</b>${m.activo ? '' : ' <span class="chip gris">inactivo</span>'}</td><td>${esc(m.usuario)}</td><td>${esc(escNombre(m.escuelaId))}</td><td class="num">${cuantos(m.id)}</td>
+      <td><button class="btn" data-acc="nuevaClave" data-id="${m.id}">🔑 Nueva contraseña</button><button class="btn" data-acc="activar" data-id="${m.id}" data-v="${m.activo ? 0 : 1}">${m.activo ? 'Desactivar' : 'Activar'}</button><button class="btn peligro" data-acc="borrar" data-id="${m.id}">Borrar</button></td></tr>`).join('')}</tbody></table></div>
+    ${D.maestros.length ? '' : '<div class="vacio">Aún no hay maestros.</div>'}</div>`;
 }
 
-function boton(texto, fn, peligro) {
-  const b = document.createElement('button');
-  b.className = 'btn' + (peligro ? ' peligro' : '');
-  b.textContent = texto;
-  b.addEventListener('click', fn);
-  return b;
+// ---------- Escuelas y administradores escolares ----------
+function vEscuelas() {
+  return `<div class="card"><h2>Escuelas</h2>
+    <div class="fila"><label class="campo">Nombre de la escuela<input type="text" id="eNombre" style="width:280px"></label><button class="btn primario" data-acc="escuelaNueva">➕ Crear escuela</button></div>
+    <div class="scroll"><table><thead><tr><th>Escuela</th><th class="num">Grupos</th><th class="num">Maestros</th><th></th></tr></thead><tbody>
+    ${D.escuelas.map(e => `<tr><td><b>${esc(e.nombre)}</b></td><td class="num">${D.grupos.filter(g => g.escuelaId === e.id).length}</td><td class="num">${D.maestros.filter(m => m.escuelaId === e.id).length}</td><td><button class="btn peligro" data-acc="escuelaBorrar" data-id="${e.id}">Borrar</button></td></tr>`).join('')}</tbody></table></div>
+    ${D.escuelas.length ? '' : '<div class="vacio">Aún no hay escuelas.</div>'}</div>
+  <div class="card"><h2>Administradores escolares</h2>
+    <p class="nota">Un administrador escolar ve todas las escuelas que le asignes: sus grupos, maestros, alumnos y reportes.</p>
+    <div class="fila"><label class="campo">Nombre<input type="text" id="aNombre" style="width:250px"></label>
+      <div class="campo">Escuelas que administra<div>${D.escuelas.map(e => `<label style="margin-right:12px;font-size:.9rem"><input type="checkbox" class="aEsc" value="${e.id}"> ${esc(e.nombre)}</label>`).join('') || '—'}</div></div>
+      <button class="btn primario" data-acc="adminNuevo">➕ Crear administrador</button></div>
+    <div class="scroll"><table><thead><tr><th>Nombre</th><th>Usuario</th><th>Escuelas</th><th></th></tr></thead><tbody>
+    ${D.admins.map(a => `<tr><td><b>${esc(a.nombre)}</b>${a.activo ? '' : ' <span class="chip gris">inactivo</span>'}</td><td>${esc(a.usuario)}</td><td>${a.escuelaIds.map(id => `<span class="chip">${esc((D.escuelas.find(e => e.id === id) || {}).nombre || '?')}</span>`).join(' ')}</td>
+      <td><button class="btn" data-acc="nuevaClave" data-id="${a.id}">🔑 Nueva contraseña</button><button class="btn" data-acc="activar" data-id="${a.id}" data-v="${a.activo ? 0 : 1}">${a.activo ? 'Desactivar' : 'Activar'}</button><button class="btn peligro" data-acc="borrar" data-id="${a.id}">Borrar</button></td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
-async function accion(ruta, cuerpo, pregunta) {
-  if (cuerpo.nuevo === null || (cuerpo.nuevo !== undefined && !cuerpo.nuevo)) return;
-  if (pregunta && !confirm(pregunta)) return;
-  try { await api(ruta, cuerpo); await cargar(); }
-  catch (e) { alert(e.message); }
+// ---------- Partidas ----------
+async function vPartidas() {
+  const r = await api('/api/panel/partidas');
+  const gen = rolActual() === 'general';
+  return `<div class="card"><h2>Historial de partidas (últimas 200)</h2><div class="scroll"><table><thead><tr><th>Fecha</th><th>Sala</th><th>Jugadores y marcador</th><th>Ganador</th><th>Nivel</th>${gen ? '<th></th>' : ''}</tr></thead><tbody>
+  ${r.partidas.map(p => `<tr><td>${fechaHora(p.fecha)}</td><td><span class="chip">${esc(p.sala)}</span></td><td>${p.jugadores.map(j => esc(j.nombre) + ' ' + j.puntos).join(' · ')}</td><td>${p.ganador ? esc(p.ganador) : 'Empate'}</td><td>${esc(p.nivel)}</td>${gen ? `<td><button class="btn peligro" data-acc="partidaBorrar" data-id="${p.id}">Borrar</button></td>` : ''}</tr>`).join('')}</tbody></table></div>
+  ${r.partidas.length ? '' : '<div class="vacio">Aún no hay partidas.</div>'}</div>`;
 }
 
-$('guardarAjustes').addEventListener('click', async () => {
-  $('msgAjustes').className = 'msg';
-  try {
-    await api('/api/admin/ajustes', {
-      rondas: $('aRondas').value, tiempoMin: $('aTMin').value, tiempoMax: $('aTMax').value, tiempoDef: $('aTDef').value
-    });
-    $('msgAjustes').className = 'msg ok';
-    $('msgAjustes').textContent = '✅ Ajustes guardados.';
-    await cargar();
-  } catch (e) { $('msgAjustes').className = 'msg err'; $('msgAjustes').textContent = e.message; }
+// ---------- Ajustes (solo general) ----------
+function vAjustes() {
+  const a = D.ajustes;
+  return `<div class="card"><h2>Ajustes del juego</h2>
+    <p class="nota">Los cambios aplican a las partidas nuevas.</p>
+    <div class="fila">
+      <label class="campo">Rondas por partida<input type="number" id="aRondas" min="1" max="50" value="${a.rondas}"></label>
+      <label class="campo">Tiempo mínimo (s)<input type="number" id="aTMin" min="3" value="${a.tiempoMin}"></label>
+      <label class="campo">Tiempo máximo (s)<input type="number" id="aTMax" max="300" value="${a.tiempoMax}"></label>
+      <label class="campo">Tiempo por defecto (s)<input type="number" id="aTDef" value="${a.tiempoDef}"></label></div>
+    <div class="fila">
+      <label class="campo">Apoyo: aciertos menores a (%)<input type="number" id="aApPct" min="1" max="100" value="${a.apoyoPct}"></label>
+      <label class="campo">Apoyo: mínimo de intentos<input type="number" id="aApMin" min="1" max="100" value="${a.apoyoMin}"></label>
+      <label class="campo">Nivel dominado: aciertos de (%)<input type="number" id="aDoPct" min="1" max="100" value="${a.dominioPct}"></label>
+      <label class="campo">Nivel dominado: mínimo de intentos<input type="number" id="aDoMin" min="1" max="100" value="${a.dominioMin}"></label></div>
+    <button class="btn primario" data-acc="guardarAjustes">Guardar ajustes</button><div class="msg" id="msgAjustes"></div></div>
+  <div class="card"><h2>Respaldo</h2>
+    <p class="nota">Las cuentas y el historial viven en un archivo del servidor. Descarga un respaldo con frecuencia, sobre todo si tu hosting no guarda archivos entre reinicios.</p>
+    <button class="btn" data-acc="respaldo">💾 Descargar respaldo</button>
+    <button class="btn" data-acc="restaurar">♻️ Restaurar desde respaldo</button><input type="file" id="archivoResp" accept=".json" class="oculto"></div>
+  <div class="card"><h2 style="color:#b91c1c">Zona de peligro</h2>
+    <p class="nota">Borra todo el historial de partidas y las estadísticas de todos los alumnos. Las cuentas se conservan. No se puede deshacer.</p>
+    <button class="btn peligro" data-acc="reiniciarTodo">Borrar todo el historial</button></div>`;
+}
+
+// ---------- Credenciales ----------
+function mostrarCred(lista) {
+  cred = lista.map(c => ({ ...c, grupo: grupoNombre(c.grupoId) }));
+  $('credBox').innerHTML = `<h2>Cuentas creadas</h2>
+    <p class="nota"><b>Guarda o imprime esta lista ahora:</b> por seguridad los códigos no se vuelven a mostrar. Los alumnos entran en <b>${esc(location.origin)}</b></p>
+    <div class="scroll"><table><thead><tr><th>Nombre</th><th>Grupo</th><th>Usuario</th><th>${cred[0].rol === 'alumno' ? 'Código' : 'Contraseña'}</th></tr></thead><tbody>
+    ${cred.map(c => `<tr><td>${esc(c.nombre)}</td><td>${esc(c.grupo)}</td><td><b>${esc(c.usuario)}</b></td><td style="font-family:monospace;font-size:1.05rem;letter-spacing:.08em"><b>${esc(c.clave)}</b></td></tr>`).join('')}</tbody></table></div>
+    <div class="noprint" style="margin-top:14px"><button class="btn primario" data-acc="credExcel">📊 Excel</button> <button class="btn primario" data-acc="credPdf">📄 PDF</button> <button class="btn" onclick="window.print()">🖨️ Imprimir</button> <button class="btn" data-acc="credCerrar">Cerrar</button></div>`;
+  $('modalCred').classList.remove('oculto');
+}
+
+// ---------- Progreso individual ----------
+async function verProgreso(id) {
+  const r = await api('/api/panel/alumno?id=' + id), a = r.alumno;
+  const dom = r.ops.filter(o => o.dominio).length;
+  $('alumnoBox').innerHTML = `<h2>${esc(a.nombre)}</h2>
+    <p class="nota">Grupo: ${esc(grupoNombre(a.grupoId))} · Usuario: ${esc(a.usuario)} · ${a.partidas} partidas · ${a.victorias} victorias · Aciertos: ${a.pct == null ? '—' : a.pct + '%'} · Niveles dominados: ${dom}</p>
+    <h3 style="font-size:.95rem">Progreso por operación y nivel</h3>
+    <div class="scroll"><table><thead><tr><th>Operación</th><th>Nivel</th><th class="num">Intentos</th><th>% aciertos</th><th>Primera práctica</th><th>Nivel dominado</th><th>Última</th></tr></thead><tbody>
+    ${r.ops.map(o => `<tr><td>${OPN[o.op]}</td><td>${esc(o.nivelNom)}</td><td class="num">${o.intentos}</td><td>${pctBarra(o.pct)}</td><td>${fecha(o.inicio)}</td><td>${o.dominio ? '<span class="chip verde">' + fecha(o.dominio) + '</span>' : '<span class="chip gris">En progreso</span>'}</td><td>${fecha(o.ultima)}</td></tr>`).join('')}</tbody></table></div>
+    ${r.ops.length ? '' : '<div class="vacio">Este alumno aún no ha jugado.</div>'}
+    <p class="nota" style="margin-top:8px">“Nivel dominado”: ${D.ajustes.dominioPct}% de aciertos con al menos ${D.ajustes.dominioMin} intentos en esa operación y nivel.</p>
+    <h3 style="font-size:.95rem">Últimas partidas</h3>
+    <div class="scroll"><table><thead><tr><th>Fecha</th><th>Nivel</th><th>Rivales</th><th class="num">Puntos</th><th class="num">Aciertos / errores</th><th>Resultado</th></tr></thead><tbody>
+    ${r.partidas.map(p => `<tr><td>${fechaHora(p.fecha)}</td><td>${esc(p.nivel)}</td><td>${p.rivales.map(esc).join(', ')}</td><td class="num">${p.puntos}</td><td class="num">${p.aciertos} / ${p.errores}</td><td>${p.resultado}</td></tr>`).join('')}</tbody></table></div>
+    <div style="margin-top:14px"><button class="btn primario" data-acc="alumnoPdf" data-id="${a.id}">📄 PDF de este alumno</button> <button class="btn" data-acc="cerrarAlumno">Cerrar</button></div>`;
+  $('modalAlumno').classList.remove('oculto');
+}
+
+// ---------- Acciones ----------
+const val = id => $(id) ? $(id).value : '';
+async function recargar() { await cargar(); }
+function leerNombres(filas) {
+  const noEncab = /^(nombre|nombres|alumno|alumnos|apellido|apellidos|grupo|n[uú]mero|num|no\.?|#|lista)/i;
+  if (filas.length && filas[0].every(c => c === '' || c == null || noEncab.test(String(c).trim()))) filas = filas.slice(1);
+  return filas.map(f => f.filter(c => typeof c === 'string' && /[a-záéíóúñü]/i.test(c)).map(c => c.trim()).join(' ')).filter(Boolean);
+}
+async function leerArchivo(file) {
+  let wb;
+  if (/\.csv$/i.test(file.name)) wb = XLSX.read(await file.text(), { type: 'string' });
+  else wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  return leerNombres(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }));
+}
+const acciones = {
+  async alumnoNuevo() {
+    const g = val('fGrupo'); if (!g) throw new Error('Elige un grupo en el selector de arriba.');
+    const r = await api('/api/panel/alumno/crear', { nombre: val('nuevoNombre'), grupoId: g });
+    await recargar(); mostrarCred(r.credenciales);
+  },
+  importar() { if (!val('fGrupo')) throw new Error('Elige primero el grupo donde se crearán los alumnos.'); if (!window.XLSX) throw new Error('No cargó la librería de Excel. Revisa tu conexión.'); $('archivo').click(); },
+  async nuevaClave(id) {
+    if (!confirm('¿Generar un código nuevo? El anterior dejará de funcionar.')) return;
+    const r = await api('/api/panel/cuenta/reiniciarClave', { id }); mostrarCred(r.credenciales);
+  },
+  async renombrar(id) {
+    const a = D.alumnos.find(x => x.id === id); const n = prompt('Nuevo nombre:', a ? a.nombre : ''); if (!n) return;
+    await api('/api/panel/cuenta/renombrar', { id, nombre: n }); await recargar();
+  },
+  async mover(id) {
+    const gs = D.grupos; const t = prompt('Mover a qué grupo (escribe el número):\n' + gs.map((g, i) => (i + 1) + ') ' + g.nombre).join('\n'));
+    const g = gs[parseInt(t, 10) - 1]; if (!g) return;
+    await api('/api/panel/alumno/mover', { id, grupoId: g.id }); await recargar();
+  },
+  async activar(id, b) { await api('/api/panel/cuenta/activar', { id, activo: b.dataset.v === '1' }); await recargar(); },
+  async borrar(id) {
+    if (!confirm('¿Borrar esta cuenta? Sus estadísticas dejarán de contarse. No se puede deshacer.')) return;
+    await api('/api/panel/cuenta/borrar', { id }); await recargar();
+  },
+  progreso(id) { return verProgreso(id); },
+  cerrarAlumno() { $('modalAlumno').classList.add('oculto'); },
+  async alumnoPdf(id) { const R = await datosReporte({ alumnoId: id }); pdfPorAlumno(R, 'reporte-' + (R.alumnos[0] ? R.alumnos[0].nombre.replace(/\s+/g, '-') : 'alumno')); },
+  aplicarApoyo() { filtroGrupo = val('apGrupo'); return cargarApoyo(); },
+  async repExcel() { filtroGrupo = val('rpGrupo'); excelReporte(await datosReporte(), 'reporte-duelo-matematico'); },
+  async repPdf() { filtroGrupo = val('rpGrupo'); pdfReporte(await datosReporte(), 'reporte-duelo-matematico'); },
+  async repPdfAlumnos() { filtroGrupo = val('rpGrupo'); pdfPorAlumno(await datosReporte(), 'reportes-por-alumno'); },
+  async grupoNuevo() {
+    await api('/api/panel/grupo/crear', { nombre: val('gNombre'), escuelaId: val('gEsc'), maestroId: val('gMae') }); await recargar();
+  },
+  async asignar(id) {
+    const g = D.grupos.find(x => x.id === id), ms = D.maestros.filter(m => m.escuelaId === g.escuelaId);
+    if (!ms.length) throw new Error('Esa escuela aún no tiene maestros. Crea uno en la pestaña “Maestros”.');
+    const t = prompt('Asignar “' + g.nombre + '” a (escribe el número, 0 para quitar):\n' + ms.map((m, i) => (i + 1) + ') ' + m.nombre).join('\n'));
+    if (t === null) return;
+    const m = ms[parseInt(t, 10) - 1];
+    await api('/api/panel/grupo/asignar', { id, maestroId: m ? m.id : '' }); await recargar();
+  },
+  async grupoBorrar(id) { if (!confirm('¿Borrar este grupo?')) return; await api('/api/panel/grupo/borrar', { id }); await recargar(); },
+  async maestroNuevo() { const r = await api('/api/panel/cuenta/crear', { rol: 'maestro', nombre: val('mNombre'), escuelaId: val('mEsc') }); await recargar(); mostrarCred(r.credenciales); },
+  async escuelaNueva() { await api('/api/panel/escuela/crear', { nombre: val('eNombre') }); await recargar(); },
+  async escuelaBorrar(id) { if (!confirm('¿Borrar esta escuela?')) return; await api('/api/panel/escuela/borrar', { id }); await recargar(); },
+  async adminNuevo() {
+    const escuelaIds = [...document.querySelectorAll('.aEsc:checked')].map(c => c.value);
+    const r = await api('/api/panel/cuenta/crear', { rol: 'admin', nombre: val('aNombre'), escuelaIds }); await recargar(); mostrarCred(r.credenciales);
+  },
+  async partidaBorrar(id) { if (!confirm('¿Borrar esta partida? Las estadísticas se recalculan.')) return; await api('/api/panel/partida/borrar', { id }); await pintar(); },
+  async guardarAjustes() {
+    const m = $('msgAjustes'); m.className = 'msg';
+    try {
+      await api('/api/panel/ajustes', { rondas: val('aRondas'), tiempoMin: val('aTMin'), tiempoMax: val('aTMax'), tiempoDef: val('aTDef'), apoyoPct: val('aApPct'), apoyoMin: val('aApMin'), dominioPct: val('aDoPct'), dominioMin: val('aDoMin') });
+      await recargar(); $('msgAjustes').className = 'msg ok'; $('msgAjustes').textContent = '✅ Ajustes guardados.';
+    } catch (e) { m.className = 'msg err'; m.textContent = e.message; }
+  },
+  async respaldo() {
+    const r = await fetch('/api/panel/respaldo', { headers: { 'x-token': token } });
+    if (!r.ok) throw new Error('No pude descargar el respaldo');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = 'respaldo-duelo-matematico-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
+  },
+  restaurar() { $('archivoResp').click(); },
+  async reiniciarTodo() {
+    if (!confirm('¿Borrar TODO el historial y las estadísticas?')) return;
+    if (!confirm('Última confirmación: se perderá el progreso de todos los alumnos.')) return;
+    await api('/api/panel/reiniciarRanking', {}); await recargar();
+  },
+  credExcel() { lib(); const ws = XLSX.utils.json_to_sheet(cred.map(c => ({ Nombre: c.nombre, Grupo: c.grupo, Usuario: c.usuario, [c.rol === 'alumno' ? 'Código' : 'Contraseña']: c.clave }))); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Cuentas'); XLSX.writeFile(wb, 'cuentas-duelo-matematico.xlsx'); },
+  credPdf() {
+    lib(); const doc = pdfBase('Cuentas de Duelo Matemático', 'Entrar en: ' + location.origin + ' · ' + fecha(new Date().toISOString()));
+    doc.autoTable({ startY: 30, head: [['Nombre', 'Grupo', 'Usuario', cred[0].rol === 'alumno' ? 'Código' : 'Contraseña']], body: cred.map(c => [c.nombre, c.grupo, c.usuario, c.clave]), styles: { fontSize: 10 }, headStyles: { fillColor: [29, 78, 216] } });
+    doc.save('cuentas-duelo-matematico.pdf');
+  },
+  credCerrar() { $('modalCred').classList.add('oculto'); }
+};
+document.addEventListener('click', async e => {
+  const t = e.target.closest('.tab');
+  if (t) { tab = t.dataset.tab; pintarTabs(); return pintar(); }
+  const b = e.target.closest('[data-acc]'); if (!b) return;
+  try { await acciones[b.dataset.acc](b.dataset.id, b); } catch (err) { alert(err.message); }
 });
-
-$('reiniciarTodo').addEventListener('click', async () => {
-  if (!confirm('¿Borrar TODOS los usuarios y partidas? No se puede deshacer.')) return;
-  if (!confirm('Última confirmación: se perderá todo el ranking.')) return;
-  await accion('/api/admin/reiniciarRanking', {});
+document.addEventListener('change', async e => {
+  if (e.target.id === 'fGrupo') { filtroGrupo = e.target.value; pintar(); }
+  if (e.target.id === 'archivo' && e.target.files[0]) {
+    const f = e.target.files[0], input = e.target;
+    try {
+      const nombres = await leerArchivo(f);
+      if (!nombres.length) throw new Error('No encontré nombres en el archivo.');
+      if (!confirm('Se crearán ' + Math.min(nombres.length, 200) + ' cuentas en “' + grupoNombre(val('fGrupo')) + '”.\nPrimeros nombres: ' + nombres.slice(0, 4).join(', ') + '…\n¿Continuar?')) return;
+      const r = await api('/api/panel/alumno/importar', { grupoId: val('fGrupo'), nombres });
+      await recargar(); mostrarCred(r.credenciales);
+    } catch (err) { alert(err.message); } finally { input.value = ''; }
+  }
+  if (e.target.id === 'archivoResp' && e.target.files[0]) {
+    const input = e.target;
+    try {
+      if (!confirm('Esto reemplaza TODOS los datos actuales con los del respaldo. ¿Continuar?')) return;
+      await api('/api/panel/restaurar', { registro: JSON.parse(await input.files[0].text()) });
+      alert('Respaldo restaurado. Vuelve a iniciar sesión.'); salir();
+    } catch (err) { alert(err.message); } finally { input.value = ''; }
+  }
 });
-
-document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
-  ['usuarios', 'partidas', 'ajustes'].forEach(t => $('tab-' + t).classList.toggle('oculto', t !== b.dataset.tab));
-}));
+$('miClave').addEventListener('click', async () => {
+  if (rolActual() === 'general') return alert('La contraseña del administrador general se cambia en la variable ADMIN_PASSWORD del servidor.');
+  const actual = prompt('Contraseña actual:'); if (!actual) return;
+  const nueva = prompt('Nueva contraseña (mínimo 8 caracteres):'); if (!nueva) return;
+  try { await api('/api/panel/miclave', { actual, nueva }); alert('Contraseña cambiada.'); } catch (e) { alert(e.message); }
+});
 $('entrar').addEventListener('click', entrar);
 $('pass').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
 $('salir').addEventListener('click', salir);
-
-if (token) { mostrarPanel(); cargar(); }
+if (token) cargar().catch(() => salir());
 </script>
 </body>
 </html>
