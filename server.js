@@ -126,10 +126,19 @@ async function rutaAdmin(req, res, ruta) {
 
 const server = http.createServer(async (req, res) => {
   const ruta = req.url.split('?')[0];
-  if (ruta.startsWith('/api/admin/')) return rutaAdmin(req, res, ruta);
+  if (ruta.startsWith('/api/admin/')) {
+    try { return await rutaAdmin(req, res, ruta); }
+    catch (e) { console.log('Error en administración:', e.message); return json(res, 500, { error: 'Error interno: ' + e.message }); }
+  }
   if (ruta === '/admin') {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(fs.readFileSync(path.join(__dirname, 'admin.html')));
+    try {
+      const pagina = fs.readFileSync(path.join(__dirname, 'admin.html'));
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(pagina);
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end('<h2>Falta el archivo admin.html</h2><p>Sube admin.html a la misma carpeta que server.js en GitHub y vuelve a publicar.</p>');
+    }
   }
   if (ruta === '/api/ranking') {
     const lista = Object.values(registro.perfiles)
@@ -263,12 +272,12 @@ function finalizar(s, abandono) {
   if (s.estado === 'fin') return;
   s.estado = 'fin';
   clearTimeout(s.timer);
-  const conectados = s.jugadores.filter(j => j.conectado);
+  const candidatos = abandono ? s.jugadores.filter(j => j.conectado) : s.jugadores;
   let ganador = null;
-  if (abandono && conectados.length === 1) ganador = conectados[0];
-  else {
-    const mx = Math.max(...s.jugadores.map(j => j.puntos));
-    const top = s.jugadores.filter(j => j.puntos === mx);
+  if (candidatos.length === 1) ganador = candidatos[0];
+  else if (candidatos.length > 1) {
+    const mx = Math.max(...candidatos.map(j => j.puntos));
+    const top = candidatos.filter(j => j.puntos === mx);
     if (top.length === 1) ganador = top[0];
   }
   const fecha = new Date().toISOString();
@@ -289,6 +298,10 @@ function finalizar(s, abandono) {
   s.jugadores.forEach(j => send(j.ws, { t: 'fin', ganador: ganador ? ganador.idx : null, nombres: nombres(s), puntos: puntos(s), abandono }));
 }
 
+function sinRespuestasPendientes(s) {
+  return s.jugadores.filter(x => x.conectado && !s.r.bloq.has(x.idx)).length === 0;
+}
+
 function manejar(s, j, m) {
   if (m.t === 'config') {
     if (s.estado === 'espera' && s.host === j) {
@@ -304,13 +317,13 @@ function manejar(s, j, m) {
     return;
   }
   if (m.t === 'start') {
-    if (s.estado === 'espera' && s.host === j && s.jugadores.length === 2) { difundirSala(s); iniciar(s); }
+    if (s.estado === 'espera' && s.host === j && s.jugadores.length >= 2) { difundirSala(s); iniciar(s); }
     return;
   }
   if (m.t === 'again') {
-    if (s.estado !== 'fin' || s.jugadores.length !== 2) return;
+    if (s.estado !== 'fin' || s.jugadores.length < 2) return;
     s.revancha.add(j.idx);
-    if (s.revancha.size === 2) {
+    if (s.revancha.size === s.jugadores.length) {
       s.revancha = new Set();
       iniciar(s);
     } else {
@@ -322,7 +335,7 @@ function manejar(s, j, m) {
     if (String(m.val).trim() === s.r.ans) return cerrarRonda(s, j);
     s.r.bloq.add(j.idx);
     send(j.ws, { t: 'fallo' });
-    if (s.r.bloq.size >= s.jugadores.length) cerrarRonda(s, null);
+    if (sinRespuestasPendientes(s)) cerrarRonda(s, null);
   }
 }
 
@@ -340,7 +353,7 @@ wss.on('connection', ws => {
         salas.set(code, s);
       }
       if (s.estado !== 'espera') return send(ws, { t: 'err', msg: 'Esa partida ya empezó. Usa otro código.' });
-      if (s.jugadores.length >= 2) return send(ws, { t: 'err', msg: 'La sala ya tiene dos jugadores.' });
+      if (s.jugadores.length >= 4) return send(ws, { t: 'err', msg: 'La sala ya está llena (máximo 4 jugadores).' });
       j = { ws, idx: s.jugadores.length, nombre: String(m.nombre || 'Jugador').trim().slice(0, 16) || 'Jugador', conectado: true, puntos: 0 };
       s.jugadores.push(j);
       if (!s.host) s.host = j;
@@ -358,7 +371,10 @@ wss.on('connection', ws => {
       if (s.host === j) s.host = s.jugadores[0] || null;
       if (s.jugadores.some(x => x.conectado)) difundirSala(s);
     } else if (s.estado === 'juego') {
-      finalizar(s, true);
+      const conectados = s.jugadores.filter(x => x.conectado);
+      s.jugadores.forEach(x => send(x.ws, { t: 'salio', nombre: j.nombre }));
+      if (conectados.length < 2) finalizar(s, true);
+      else if (s.r && s.r.abierta && sinRespuestasPendientes(s)) cerrarRonda(s, null);
     }
     if (!s.jugadores.some(x => x.conectado)) salas.delete(s.code);
   });

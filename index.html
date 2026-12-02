@@ -84,6 +84,14 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
 .ganador { font-size:2rem; font-weight:900; text-align:center; background:linear-gradient(90deg,var(--morado),var(--rosa),var(--naranja)); -webkit-background-clip:text; background-clip:text; color:transparent; margin:8px 0 10px; }
 .marcadorFinal { font-size:1.3rem; text-align:center; font-weight:800; margin-bottom:12px; }
 .fin { text-align:center; }
+.tablaRank { width:100%; border-collapse:collapse; font-size:.9rem; }
+.tablaRank th { text-align:left; font-size:.75rem; text-transform:uppercase; letter-spacing:.06em; color:var(--suave); padding:6px 4px; border-bottom:2px solid #e2e8f0; }
+.tablaRank td { padding:9px 4px; border-bottom:1px solid #f1f5f9; font-weight:600; }
+.tablaRank td.num { text-align:center; }
+.tablaRank tr:nth-child(1) td:first-child::before { content:'🥇 '; }
+.tablaRank tr:nth-child(2) td:first-child::before { content:'🥈 '; }
+.tablaRank tr:nth-child(3) td:first-child::before { content:'🥉 '; }
+.rankVacio { text-align:center; color:var(--suave); padding:10px; font-weight:600; }
 .qrBox { display:flex; justify-content:center; margin:14px auto 4px; background:#fff; padding:10px; border-radius:14px; width:max-content; box-shadow:0 4px 14px rgba(124,58,237,.2); }
 .qrBox img, .qrBox canvas { display:block; }
 .tiempoCtl { display:flex; align-items:center; justify-content:center; gap:14px; margin-top:6px; }
@@ -94,6 +102,15 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
 .tipo { padding:12px 6px; border-radius:12px; border:2px solid #e2e8f0; background:#fff; font:inherit; font-weight:700; font-size:.9rem; cursor:pointer; }
 .tipo.on { border-color:var(--morado); background:linear-gradient(90deg,#ede9fe,#fce7f3); color:var(--morado); }
 .tipo:disabled { cursor:default; opacity:.6; }
+.centroTop { display:flex; justify-content:space-between; align-items:center; font-size:.85rem; font-weight:700; margin-bottom:8px; }
+.centroTop b { color:var(--amarillo); }
+.marcadores { display:flex; gap:6px; }
+.mk { flex:1; min-width:0; border-radius:12px; padding:7px 6px; color:#fff; text-align:center; box-shadow:inset 0 -3px 0 rgba(0,0,0,.2); }
+.mk.yo { outline:3px solid #fef08a; }
+.mk .nom { font-size:.72rem; font-weight:700; opacity:.95; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mk .pts { font-size:1.5rem; font-weight:900; line-height:1.1; }
+.jug.j2 { background:linear-gradient(90deg,#10b981,#84cc16); }
+.jug.j3 { background:linear-gradient(90deg,#a855f7,#ec4899); }
 .enun.problema { font-size:1.35rem; line-height:1.5; font-weight:800; }
 </style>
 </head>
@@ -119,7 +136,8 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
     </div>
   </div>
   <div class="err" id="errInicio"></div>
-  <button id="verRanking" class="btn sec">🏆 Ver ranking</button>
+  <div class="card" style="margin-top:18px"><h2>🏆 Ranking de jugadores</h2><div id="rankInicio"></div></div>
+
 </main>
 
 <main id="sala" class="oculto">
@@ -166,15 +184,13 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
   <button id="empezar" class="btn verde">🚀 Iniciar duelo</button>
   <div class="err" id="errSala"></div>
   <button id="salirSala" class="btn sec" style="margin-top:10px">Salir</button>
+  <div class="card" style="margin-top:18px"><h2>🏆 Ranking de jugadores</h2><div id="rankSala"></div></div>
 </main>
 
 <div id="juego" class="oculto">
   <div id="barra">
-    <div class="marcador">
-      <div class="bloque a"><div class="nom" id="nomA">-</div><div class="pts" id="ptsA">0</div></div>
-      <div class="centro"><div class="r">Ronda</div><div class="n" id="ronda">0/10</div><div class="t" id="tiempo">15 s</div></div>
-      <div class="bloque b"><div class="nom" id="nomB">-</div><div class="pts" id="ptsB">0</div></div>
-    </div>
+    <div class="centroTop"><span>Ronda <b id="ronda">0/10</b></span><span class="t" id="tiempo">15 s</span></div>
+    <div class="marcadores" id="marcadores"></div>
     <div class="pbar"><div id="barraTiempo"></div></div>
   </div>
   <main>
@@ -202,16 +218,11 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
         <button id="salirFin" class="btn sec">Salir</button>
       </div>
     </div>
+    <div class="card" style="margin-top:18px"><h2>🏆 Ranking de jugadores</h2><div id="rankFin"></div></div>
   </main>
 </div>
 
-<main id="ranking" class="oculto">
-  <div class="card">
-    <h2>🏆 Ranking</h2>
-    <div id="rankLista" class="lista"></div>
-  </div>
-  <button id="volverRanking" class="btn sec">Volver</button>
-</main>
+
 
 <script>
 const $ = id => document.getElementById(id);
@@ -225,7 +236,23 @@ let config = { ops: ['suma', 'resta', 'mult', 'div'], nivel: 'pr1', modo: 'opcio
 let bloqueado = false, limiteFin = 0, limiteTotal = 15000, timerId = null, esperandoCierre = false, modoActual = 'opcion';
 
 function mostrar(id) {
-  ['inicio', 'sala', 'juego', 'fin', 'ranking'].forEach(s => { const el = $(s); if (el) el.classList.toggle('oculto', s !== id); });
+  ['inicio', 'sala', 'juego', 'fin'].forEach(s => { const el = $(s); if (el) el.classList.toggle('oculto', s !== id); });
+  const cont = { inicio: 'rankInicio', sala: 'rankSala', fin: 'rankFin' }[id];
+  if (cont) cargarRanking(cont);
+}
+async function cargarRanking(idCont) {
+  const cont = $(idCont);
+  if (!cont) return;
+  try {
+    const datos = await fetch('/api/ranking').then(r => r.json());
+    if (!datos.length) { cont.innerHTML = '<div class="rankVacio">Aún no hay partidas registradas.</div>'; return; }
+    const filas = datos.map(p => {
+      const total = p.victorias + p.derrotas + p.empates;
+      const pct = p.partidas ? Math.round(p.victorias / p.partidas * 100) : 0;
+      return `<tr><td>${escapar(p.nombre)}</td><td class="num">${p.partidas}</td><td class="num">${p.victorias}</td><td class="num">${p.derrotas}</td><td class="num">${p.empates}</td><td class="num">${pct}%</td></tr>`;
+    }).join('');
+    cont.innerHTML = `<table class="tablaRank"><thead><tr><th>Jugador</th><th class="num">Jugadas</th><th class="num">🏆</th><th class="num">❌</th><th class="num">🤝</th><th class="num">% gan.</th></tr></thead><tbody>${filas}</tbody></table>`;
+  } catch (e) { cont.innerHTML = '<div class="rankVacio">No pude cargar el ranking.</div>'; }
 }
 function enlaceSala() { return location.origin + location.pathname + '?sala=' + codigo; }
 function escapar(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -254,6 +281,12 @@ function recibir(m) {
   else if (m.t === 'fallo') { bloqueado = true; $('aviso').textContent = '❌ Incorrecto. Espera a tu rival.'; habilitar(false); }
   else if (m.t === 'cierre') mostrarCierre(m);
   else if (m.t === 'fin') mostrarFin(m);
+  else if (m.t === 'salio') { $('aviso').textContent = '🚪 ' + m.nombre + ' salió de la partida. ¡La batalla sigue!'; }
+  else if (m.t === 'revancha') {
+    const b = $('revancha');
+    if (m.yo) { b.disabled = true; b.textContent = '⏳ Esperando a los demás (' + m.listos + ' listos)…'; }
+    else { b.disabled = false; b.textContent = '🔁 Jugar otra vez'; }
+  }
 }
 
 // Sala
@@ -274,11 +307,11 @@ function pintarSala() {
     d.innerHTML = `<span>${escapar(j.n)}${j.i === miIdx ? ' (tú)' : ''}</span><span>${j.i === 0 ? '👑 Anfitrión' : '🎮 Rival'}</span>`;
     lista.appendChild(d);
   });
-  const dos = jugadores.length === 2;
+  const dos = jugadores.length >= 2;
   $('empezar').disabled = !(esHost && dos);
   $('empezar').style.display = esHost ? '' : 'none';
   $('cfgCard').style.opacity = esHost ? '1' : '.75';
-  $('esperaTxt').textContent = !dos ? '⏳ Esperando a que se una tu rival…' : esHost ? '¡Listo! Ya pueden empezar.' : '⏳ Esperando a que el anfitrión inicie…';
+  $('esperaTxt').textContent = !dos ? '⏳ Esperando jugadores (mínimo 2, máximo 4)…' : esHost ? '¡Listo! Pueden empezar cuando quieran.' : '⏳ Esperando a que el anfitrión inicie…';
   document.querySelectorAll('[data-op]').forEach(cb => { cb.checked = config.ops.includes(cb.dataset.op); cb.disabled = !esHost; });
   document.querySelectorAll('[data-modo]').forEach(b => { b.classList.toggle('on', config.modo === b.dataset.modo); b.disabled = !esHost; });
   document.querySelectorAll('[data-formato]').forEach(b => { b.classList.toggle('on', config.formato === b.dataset.formato); b.disabled = !esHost; });
@@ -302,12 +335,17 @@ function enviarConfig() {
 }
 
 // Juego
+const COLORES = ['linear-gradient(135deg,#3b82f6,#06b6d4)', 'linear-gradient(135deg,#f97316,#ec4899)', 'linear-gradient(135deg,#10b981,#84cc16)', 'linear-gradient(135deg,#a855f7,#6366f1)'];
 function pintarMarcador(puntos, nombres) {
-  const yo = miIdx, rival = 1 - miIdx;
-  $('nomA').textContent = '⭐ ' + nombres[yo];
-  $('ptsA').textContent = puntos[yo];
-  $('nomB').textContent = nombres[rival];
-  $('ptsB').textContent = puntos[rival];
+  const cont = $('marcadores');
+  cont.innerHTML = '';
+  nombres.forEach((n, i) => {
+    const d = document.createElement('div');
+    d.className = 'mk' + (i === miIdx ? ' yo' : '');
+    d.style.background = COLORES[i % COLORES.length];
+    d.innerHTML = `<div class="nom">${i === miIdx ? '⭐ ' : ''}${escapar(n)}</div><div class="pts">${puntos[i] ?? 0}</div>`;
+    cont.appendChild(d);
+  });
 }
 function mostrarRonda(m) {
   esperandoCierre = false; bloqueado = false; modoActual = m.modo;
@@ -362,7 +400,7 @@ function iniciarTiempo() {
   timerId = setInterval(tick, 250);
 }
 function nombresDe() {
-  const n = ['', ''];
+  const n = [];
   jugadores.forEach(j => { n[j.i] = j.n; });
   return n;
 }
@@ -388,11 +426,11 @@ function mostrarFin(m) {
   else if (m.ganador === miIdx) titulo = '🏆 ¡Ganaste!';
   else titulo = 'Ganó ' + n[m.ganador];
   $('finGanador').textContent = titulo;
-  $('finMarcador').textContent = n[0] + ' ' + m.puntos[0] + '  ·  ' + m.puntos[1] + ' ' + n[1];
-  let aviso = m.abandono ? 'Tu rival abandonó la partida. ' : '';
-  if (!m.host) aviso += 'Esperando a que el anfitrión inicie otra partida.';
-  $('finAviso').textContent = aviso;
-  $('revancha').style.display = m.host ? '' : 'none';
+  $('finMarcador').textContent = n.map((x, i) => x + ' ' + m.puntos[i]).join('  ·  ');
+  $('finAviso').textContent = m.abandono ? 'Tu rival abandonó la partida.' : '';
+  const b = $('revancha');
+  b.disabled = false;
+  b.textContent = '🔁 Jugar otra vez';
   mostrar('fin');
 }
 
@@ -424,23 +462,6 @@ $('copiar').addEventListener('click', () => {
 $('salirSala').addEventListener('click', () => location.reload());
 $('salirFin').addEventListener('click', () => location.reload());
 $('revancha').addEventListener('click', () => send({ t: 'again' }));
-$('verRanking').addEventListener('click', async () => {
-  mostrar('ranking');
-  const cont = $('rankLista');
-  cont.innerHTML = '<div class="jug j0">Cargando…</div>';
-  try {
-    const datos = await fetch('/api/ranking').then(r => r.json());
-    cont.innerHTML = datos.length ? '' : '<div class="jug j0">Aún no hay partidas.</div>';
-    datos.forEach((p, i) => {
-      const d = document.createElement('div');
-      d.className = 'jug ' + (i % 2 ? 'j1' : 'j0');
-      d.innerHTML = `<span>${i + 1}. ${escapar(p.nombre)}</span><span>🏆 ${p.victorias} · ❌ ${p.derrotas || 0} · 🤝 ${p.empates || 0}</span>`;
-      cont.appendChild(d);
-    });
-  } catch (e) { cont.innerHTML = '<div class="jug j1">No pude cargar el ranking.</div>'; }
-});
-$('volverRanking').addEventListener('click', () => mostrar('inicio'));
-
 const params = new URLSearchParams(location.search);
 if (params.get('sala')) {
   $('codigoIn').value = params.get('sala').toUpperCase();
