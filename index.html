@@ -130,18 +130,6 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
     <h2>👋 ¿Cómo te llamas?</h2>
     <input id="nombre" type="text" maxlength="16" placeholder="Escribe tu nombre" style="margin-bottom:12px">
   </div>
-  <div class="card">
-    <h2>🎉 Crear una sala</h2>
-    <p style="margin:0 0 12px;color:var(--suave);font-weight:600">Tú eliges el nivel, las operaciones y cómo se responde. Luego compartes el código con tu rival.</p>
-    <button id="crear" class="btn">✨ Crear sala nueva</button>
-  </div>
-  <div class="card">
-    <h2>🔑 Unirse a una sala</h2>
-    <div class="fila">
-      <input id="codigoIn" type="text" maxlength="12" placeholder="MAT-XXXX" style="text-transform:uppercase;font-weight:800;letter-spacing:.1em">
-      <button id="unirse" class="btn azul" style="flex:0 0 auto;width:auto;padding:0 20px">Entrar</button>
-    </div>
-  </div>
   <div class="err" id="errInicio"></div>
   <div class="card" style="margin-top:18px">
     <h2>👥 Jugadores en línea</h2>
@@ -304,7 +292,7 @@ function asegurarWs() {
     if (!ws || ws.readyState > 1) {
       ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
       ws.onmessage = e => recibir(JSON.parse(e.data));
-      ws.onclose = () => { if (estado === 'juego') $('msg').textContent = 'Se perdió la conexión'; };
+      ws.onclose = () => { if (estado === 'juego') $('aviso').textContent = 'Se perdió la conexión'; };
       ws.onerror = () => { $('errInicio').textContent = 'No pude conectar con el servidor.'; reject(); };
     }
     ws.addEventListener('open', () => resolve(), { once: true });
@@ -533,20 +521,7 @@ function mostrarFin(m) {
 }
 
 // Eventos
-function datosValidos() { return true; }
-$('crear').addEventListener('click', () => {
-  if (!datosValidos()) return;
-  $('errInicio').textContent = '';
-  const c = 'MAT-' + Math.random().toString(36).slice(2, 6).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
-  conectar(c);
-});
-$('unirse').addEventListener('click', () => {
-  if (!datosValidos()) return;
-  const c = $('codigoIn').value.trim().toUpperCase();
-  if (!c) { $('errInicio').textContent = 'Escribe el código de la sala.'; return; }
-  $('errInicio').textContent = '';
-  conectar(c);
-});
+// Eventos
 document.querySelectorAll('[data-op]').forEach(cb => cb.addEventListener('change', enviarConfig));
 document.querySelectorAll('[data-modo]').forEach(b => b.addEventListener('click', () => { config.modo = b.dataset.modo; enviarConfig(); }));
 document.querySelectorAll('[data-formato]').forEach(b => b.addEventListener('click', () => { config.formato = b.dataset.formato; enviarConfig(); }));
@@ -566,11 +541,6 @@ $('salirFin').addEventListener('click', () => location.reload());
 $('revancha').addEventListener('click', () => send({ t: 'again' }));
 $('aceptarRevancha').addEventListener('click', () => { send({ t: 'again' }); $('invitacion').classList.add('oculto'); });
 $('ocultarInvita').addEventListener('click', () => $('invitacion').classList.add('oculto'));
-const params = new URLSearchParams(location.search);
-if (params.get('sala')) {
-  $('codigoIn').value = params.get('sala').toUpperCase();
-  $('errInicio').textContent = '🎉 Te invitaron a la sala ' + params.get('sala').toUpperCase() + '. Escribe tu nombre y entra.';
-}
 mostrar('inicio');
 </script>
 </body>
