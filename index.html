@@ -198,6 +198,12 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
       <div class="valor" id="tValor">15 s</div>
       <button id="tMas" type="button">+</button>
     </div>
+    <div class="etiqueta">Número de operaciones</div>
+    <div class="tipos">
+      <button class="tipo" data-rondas="10">10</button>
+      <button class="tipo" data-rondas="20">20</button>
+      <button class="tipo" data-rondas="30">30</button>
+    </div>
     <div class="etiqueta">Forma de responder</div>
     <div class="modos">
       <button class="modo" data-modo="opcion">🔘 Opción múltiple</button>
@@ -270,7 +276,7 @@ const NIVELES = [
   ['av1', 'Avanzado 1', 'av'], ['av2', 'Avanzado 2', 'av'], ['av3', 'Avanzado 3', 'av']
 ];
 let ws = null, miIdx = -1, esHost = false, codigo = '', jugadores = [];
-let config = { ops: ['suma', 'resta', 'mult', 'div'], nivel: 'pr1', modo: 'opcion', tiempo: 15, formato: 'cuentas' };
+let config = { ops: ['suma', 'resta', 'mult', 'div'], nivel: 'pr1', modo: 'opcion', tiempo: 15, formato: 'cuentas', rondas: 10 };
 let bloqueado = false, limiteFin = 0, limiteTotal = 15000, timerId = null, esperandoCierre = false, modoActual = 'opcion';
 
 function mostrar(id) {
@@ -404,6 +410,7 @@ function pintarSala() {
   document.querySelectorAll('[data-op]').forEach(cb => { cb.checked = config.ops.includes(cb.dataset.op); cb.disabled = !esHost; });
   document.querySelectorAll('[data-modo]').forEach(b => { b.classList.toggle('on', config.modo === b.dataset.modo); b.disabled = !esHost; });
   document.querySelectorAll('[data-formato]').forEach(b => { b.classList.toggle('on', config.formato === b.dataset.formato); b.disabled = !esHost; });
+  document.querySelectorAll('[data-rondas]').forEach(b => { b.classList.toggle('on', config.rondas === +b.dataset.rondas); b.disabled = !esHost; });
   $('tValor').textContent = config.tiempo + ' s';
   $('tMenos').disabled = !esHost || config.tiempo <= 5;
   $('tMas').disabled = !esHost || config.tiempo >= 60;
@@ -420,7 +427,7 @@ function pintarSala() {
 }
 function enviarConfig() {
   const ops = [...document.querySelectorAll('[data-op]')].filter(c => c.checked).map(c => c.dataset.op);
-  send({ t: 'config', ops, nivel: config.nivel, modo: config.modo, formato: config.formato, tiempo: config.tiempo });
+  send({ t: 'config', ops, nivel: config.nivel, modo: config.modo, formato: config.formato, tiempo: config.tiempo, rondas: config.rondas });
 }
 
 // Juego
@@ -543,6 +550,7 @@ $('unirse').addEventListener('click', () => {
 document.querySelectorAll('[data-op]').forEach(cb => cb.addEventListener('change', enviarConfig));
 document.querySelectorAll('[data-modo]').forEach(b => b.addEventListener('click', () => { config.modo = b.dataset.modo; enviarConfig(); }));
 document.querySelectorAll('[data-formato]').forEach(b => b.addEventListener('click', () => { config.formato = b.dataset.formato; enviarConfig(); }));
+document.querySelectorAll('[data-rondas]').forEach(b => b.addEventListener('click', () => { config.rondas = +b.dataset.rondas; enviarConfig(); }));
 $('tMenos').addEventListener('click', () => { config.tiempo = Math.max(5, config.tiempo - 5); enviarConfig(); });
 $('tMas').addEventListener('click', () => { config.tiempo = Math.min(60, config.tiempo + 5); enviarConfig(); });
 $('empezar').addEventListener('click', () => send({ t: 'start' }));

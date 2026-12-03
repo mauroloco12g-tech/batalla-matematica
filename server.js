@@ -361,12 +361,12 @@ function iniciar(s) {
 function nuevaRonda(s) {
   if (s.estado !== 'juego') return;
   s.ronda++;
-  if (s.ronda > ajustes().rondas) return finalizar(s, false);
+  if (s.ronda > s.config.rondas) return finalizar(s, false);
   const p = generar(s.config.ops, s.config.nivel, s.config.formato);
   const LIMITE_MS = s.config.tiempo * 1000;
   s.r = { ans: p.ans, bloq: new Set(), abierta: true, limite: Date.now() + LIMITE_MS };
   const opts = s.config.modo === 'opcion' ? p.opts : null;
-  s.jugadores.forEach(j => send(j.ws, { t: 'ronda', n: s.ronda, total: ajustes().rondas, enun: p.q, opts, modo: s.config.modo, problema: p.problema, tipo: p.tipo, limite: LIMITE_MS, puntos: puntos(s), nombres: nombres(s) }));
+  s.jugadores.forEach(j => send(j.ws, { t: 'ronda', n: s.ronda, total: s.config.rondas, enun: p.q, opts, modo: s.config.modo, problema: p.problema, tipo: p.tipo, limite: LIMITE_MS, puntos: puntos(s), nombres: nombres(s) }));
   clearTimeout(s.timer);
   s.timer = setTimeout(() => cerrarRonda(s, null), LIMITE_MS);
 }
@@ -422,6 +422,7 @@ function manejar(s, j, m) {
       if (NIVELES[m.nivel]) s.config.nivel = m.nivel;
       if (m.modo === 'opcion' || m.modo === 'escribir') s.config.modo = m.modo;
       if (FORMATOS.includes(m.formato)) s.config.formato = m.formato;
+      if ([10, 20, 30].includes(Number(m.rondas))) s.config.rondas = Number(m.rondas);
       const t = Math.round(+m.tiempo);
       if (!isNaN(t)) s.config.tiempo = Math.min(ajustes().tiempoMax, Math.max(ajustes().tiempoMin, t));
       difundirSala(s);
@@ -471,7 +472,7 @@ function entrarSala(ctx, codigo, nombre) {
   let s = salas.get(code);
   if (!s) {
     s = { code, jugadores: [], estado: 'espera', host: null, revancha: new Set(), ronda: 0, r: null, timer: null,
-      config: { ops: ['suma', 'resta', 'mult', 'div'], nivel: 'pr1', modo: 'opcion', tiempo: ajustes().tiempoDef, formato: 'cuentas' } };
+      config: { ops: ['suma', 'resta', 'mult', 'div'], nivel: 'pr1', modo: 'opcion', tiempo: ajustes().tiempoDef, formato: 'cuentas', rondas: ajustes().rondas } };
     salas.set(code, s);
   }
   if (s.estado !== 'espera') return send(ctx.ws, { t: 'err', msg: 'Esa partida ya empezó. Usa otro código.' });
