@@ -45,6 +45,9 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
 .op.res { border-color:#fca5a5; background:#fef2f2; }
 .op.mul { border-color:#d8b4fe; background:#faf5ff; }
 .op.div { border-color:#86efac; background:#f0fdf4; }
+.op.geo { border-color:#67e8f9; background:#ecfeff; }
+.op.fra { border-color:#fdba74; background:#fff7ed; }
+.op.ord { border-color:#f9a8d4; background:#fdf2f8; }
 .modos { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .modo { padding:12px; border-radius:12px; border:2px solid #e2e8f0; background:#fff; font:inherit; font-weight:700; cursor:pointer; text-align:center; }
 .modo.on { border-color:var(--morado); background:linear-gradient(90deg,#ede9fe,#fce7f3); color:var(--morado); }
@@ -92,6 +95,10 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
 .tablaRank tr:nth-child(2) td:first-child::before { content:'🥈 '; }
 .tablaRank tr:nth-child(3) td:first-child::before { content:'🥉 '; }
 .rankVacio { text-align:center; color:var(--suave); padding:10px; font-weight:600; }
+.filtrosRank { display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
+.filtrosRank select, .filtrosRank input { padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; font:inherit; font-size:.9rem; background:#fff; }
+.filtrosRank input { width:90px; text-transform:uppercase; }
+.subt { font-size:.8rem; text-transform:uppercase; letter-spacing:.06em; color:var(--suave); font-weight:700; margin:14px 0 6px; }
 .qrBox { display:flex; justify-content:center; margin:14px auto 4px; background:#fff; padding:10px; border-radius:14px; width:max-content; box-shadow:0 4px 14px rgba(124,58,237,.2); }
 .qrBox img, .qrBox canvas { display:block; }
 .tiempoCtl { display:flex; align-items:center; justify-content:center; gap:14px; margin-top:6px; }
@@ -121,7 +128,7 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
 <main id="inicio">
   <div class="card">
     <h2>👋 ¿Cómo te llamas?</h2>
-    <input id="nombre" type="text" maxlength="16" placeholder="Escribe tu nombre">
+    <input id="nombre" type="text" maxlength="16" placeholder="Escribe tu nombre" style="margin-bottom:12px">
   </div>
   <div class="card">
     <h2>🎉 Crear una sala</h2>
@@ -136,6 +143,14 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
     </div>
   </div>
   <div class="err" id="errInicio"></div>
+  <div class="card" style="margin-top:18px">
+    <h2>👥 Jugadores en línea</h2>
+    <p style="margin:0 0 10px;color:var(--suave);font-size:.9rem">Escribe tu nombre, entra al lobby y reta a quien esté disponible.</p>
+    <button id="entrarLobby" class="btn azul" style="margin-bottom:10px">🟢 Entrar al lobby</button>
+    <input id="buscarLobby" type="text" placeholder="🔍 Buscar jugador…" style="margin-bottom:10px;padding:10px 12px;font-size:.95rem">
+    <div id="lobbyLista" class="lista" style="max-height:340px;overflow-y:auto;padding-right:4px"></div>
+    <div class="pie" id="lobbyMsg"></div>
+  </div>
   <div class="card" style="margin-top:18px"><h2>🏆 Ranking de jugadores</h2><div id="rankInicio"></div></div>
 
 </main>
@@ -159,6 +174,15 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
       <label class="op res"><input type="checkbox" data-op="resta"> ➖ Restas</label>
       <label class="op mul"><input type="checkbox" data-op="mult"> ✖️ Multiplicaciones</label>
       <label class="op div"><input type="checkbox" data-op="div"> ➗ Divisiones</label>
+    </div>
+    <div class="etiqueta">Geometría y fracciones</div>
+    <div class="opsGrid">
+      <label class="op geo"><input type="checkbox" data-op="perim"> 📏 Perímetro</label>
+      <label class="op geo"><input type="checkbox" data-op="area"> 🟦 Área</label>
+      <label class="op fra"><input type="checkbox" data-op="fsuma"> 🍕 Fracciones: suma</label>
+      <label class="op fra"><input type="checkbox" data-op="fresta"> 🍕 Fracciones: resta</label>
+      <label class="op fra"><input type="checkbox" data-op="fmult"> 🍕 Fracciones: multiplicación</label>
+      <label class="op ord"><input type="checkbox" data-op="orden"> 🔢 Ordenar números</label>
     </div>
     <div class="etiqueta">Nivel</div>
     <div class="chips" id="niveles"></div>
@@ -214,6 +238,13 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
       <div class="marcadorFinal" id="finMarcador"></div>
       <div class="pie" id="finAviso"></div>
       <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
+        <div id="invitacion" class="oculto" style="background:linear-gradient(90deg,#fef3c7,#fde68a);border-radius:14px;padding:14px;color:#78350f;font-weight:700">
+          <div id="invitaTxt"></div>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <button id="aceptarRevancha" class="btn verde" style="flex:1">✅ Aceptar</button>
+            <button id="ocultarInvita" class="btn sec" style="flex:1">Ahora no</button>
+          </div>
+        </div>
         <button id="revancha" class="btn verde">🔁 Jugar otra vez</button>
         <button id="salirFin" class="btn sec">Salir</button>
       </div>
@@ -223,6 +254,13 @@ input[type=text]:focus { outline:none; border-color:var(--morado); box-shadow:0 
 </div>
 
 
+
+<div id="reto" class="oculto" style="position:fixed;inset:0;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50">
+  <div class="card" style="max-width:360px;width:100%;text-align:center">
+    <h2 id="retoTxt" style="font-size:1.15rem"></h2>
+    <div class="fila" style="margin-top:14px"><button id="aceptarReto" class="btn verde">✅ Aceptar</button><button id="rechazarReto" class="btn sec">Rechazar</button></div>
+  </div>
+</div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -244,27 +282,64 @@ async function cargarRanking(idCont) {
   const cont = $(idCont);
   if (!cont) return;
   try {
-    const datos = await fetch('/api/ranking').then(r => r.json());
-    if (!datos.length) { cont.innerHTML = '<div class="rankVacio">Aún no hay partidas registradas.</div>'; return; }
-    const filas = datos.map(p => {
-      const total = p.victorias + p.derrotas + p.empates;
-      const pct = p.partidas ? Math.round(p.victorias / p.partidas * 100) : 0;
-      return `<tr><td>${escapar(p.nombre)}</td><td class="num">${p.partidas}</td><td class="num">${p.victorias}</td><td class="num">${p.derrotas}</td><td class="num">${p.empates}</td><td class="num">${pct}%</td></tr>`;
-    }).join('');
-    cont.innerHTML = `<table class="tablaRank"><thead><tr><th>Jugador</th><th class="num">Jugadas</th><th class="num">🏆</th><th class="num">❌</th><th class="num">🤝</th><th class="num">% gan.</th></tr></thead><tbody>${filas}</tbody></table>`;
+    const jug = await fetch('/api/ranking').then(r => r.json());
+    if (!jug.length) { cont.innerHTML = '<div class="rankVacio">Todavía no hay partidas registradas.</div>'; return; }
+    cont.innerHTML = `<table class="tablaRank"><thead><tr><th>Alumno</th><th class="num">Partidas</th><th class="num">🏆</th><th class="num">❌</th><th class="num">🤝</th><th class="num">% gan.</th></tr></thead><tbody>` +
+      jug.map(p => `<tr><td>${escapar(p.nombre)}</td><td class="num">${p.partidas}</td><td class="num">${p.victorias}</td><td class="num">${p.derrotas}</td><td class="num">${p.empates}</td><td class="num">${p.partidas ? Math.round(p.victorias / p.partidas * 100) : 0}%</td></tr>`).join('') + '</tbody></table>';
   } catch (e) { cont.innerHTML = '<div class="rankVacio">No pude cargar el ranking.</div>'; }
 }
 function enlaceSala() { return location.origin + location.pathname + '?sala=' + codigo; }
 function escapar(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-function conectar(sala) {
-  if (ws) { try { ws.close(); } catch (e) {} }
-  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => send({ t: 'join', sala, nombre: $('nombre').value.trim() || 'Jugador' });
-  ws.onmessage = e => recibir(JSON.parse(e.data));
-  ws.onerror = () => { $('errInicio').textContent = 'No pude conectar con el servidor.'; };
-  ws.onclose = () => { if (!$('juego').classList.contains('oculto')) $('aviso').textContent = 'Se perdió la conexión.'; };
+let retoActual = null;
+function asegurarWs() {
+  return new Promise((resolve, reject) => {
+    if (ws && ws.readyState === 1) return resolve();
+    if (!ws || ws.readyState > 1) {
+      ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+      ws.onmessage = e => recibir(JSON.parse(e.data));
+      ws.onclose = () => { if (estado === 'juego') $('msg').textContent = 'Se perdió la conexión'; };
+      ws.onerror = () => { $('errInicio').textContent = 'No pude conectar con el servidor.'; reject(); };
+    }
+    ws.addEventListener('open', () => resolve(), { once: true });
+  });
 }
+function conectar(sala) {
+  const nombre = $('nombre').value.trim() || 'Jugador';
+  asegurarWs().then(() => { send({ t: 'hola', nombre }); send({ t: 'join', sala, nombre }); }).catch(() => {});
+}
+let listaLobby = [], totalLobby = 0;
+function pintarLobby(lista, total) {
+  if (lista) listaLobby = lista;
+  if (total !== undefined) totalLobby = total;
+  const cont = $('lobbyLista');
+  const texto = ($('buscarLobby').value || '').trim().toLowerCase();
+  const visibles = listaLobby.filter(p => !texto || p.nombre.toLowerCase().includes(texto));
+  $('lobbyMsg').textContent = '👥 ' + totalLobby + ' personas conectadas · ' + listaLobby.length + ' disponibles para retar';
+  cont.innerHTML = '';
+  if (!visibles.length) { cont.innerHTML = '<div class="rankVacio">' + (texto ? 'Ningún jugador coincide con la búsqueda.' : 'No hay otros jugadores disponibles ahora.') + '</div>'; return; }
+  visibles.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'jug ' + (i % 2 ? 'j1' : 'j0');
+    d.innerHTML = `<span>🟢 ${escapar(p.nombre)}</span>`;
+    const b = document.createElement('button');
+    b.className = 'btn';
+    b.style.cssText = 'width:auto;padding:6px 14px;font-size:.85rem;background:#fff;color:#7c3aed;box-shadow:none';
+    b.textContent = '⚔️ Retar';
+    b.addEventListener('click', () => { send({ t: 'retar', a: p.id }); });
+    d.appendChild(b);
+    cont.appendChild(d);
+  });
+}
+$('entrarLobby').addEventListener('click', () => {
+  const nombre = $('nombre').value.trim();
+  if (!nombre) { $('lobbyMsg').textContent = 'Escribe tu nombre primero.'; return; }
+  $('lobbyMsg').textContent = 'Conectando…';
+  asegurarWs().then(() => send({ t: 'hola', nombre })).catch(() => {});
+});
+$('buscarLobby').addEventListener('input', () => pintarLobby());
+$('aceptarReto').addEventListener('click', () => { if (retoActual) send({ t: 'aceptar', retoId: retoActual }); $('reto').classList.add('oculto'); retoActual = null; });
+$('rechazarReto').addEventListener('click', () => { if (retoActual) send({ t: 'rechazar', retoId: retoActual }); $('reto').classList.add('oculto'); retoActual = null; });
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 
 function recibir(m) {
@@ -276,11 +351,25 @@ function recibir(m) {
     codigo = m.code; miIdx = m.miIdx; esHost = m.host; jugadores = m.jugadores; config = m.config;
     if (m.estado === 'espera') { mostrar('sala'); pintarSala(); }
   }
-  else if (m.t === 'inicio') { mostrar('juego'); esperandoCierre = false; }
+  else if (m.t === 'inicio') { $('invitacion').classList.add('oculto'); mostrar('juego'); esperandoCierre = false; }
   else if (m.t === 'ronda') mostrarRonda(m);
   else if (m.t === 'fallo') { bloqueado = true; $('aviso').textContent = '❌ Incorrecto. Espera a tu rival.'; habilitar(false); }
   else if (m.t === 'cierre') mostrarCierre(m);
   else if (m.t === 'fin') mostrarFin(m);
+  else if (m.t === 'invita') {
+    $('invitaTxt').textContent = '🔔 ' + m.nombre + ' quiere jugar otra vez. ¿Te unes?';
+    $('invitacion').classList.remove('oculto');
+  }
+  else if (m.t === 'listo') { $('lobbyMsg').textContent = '🟢 En línea como ' + m.nombre + '. Puedes retar a otro jugador.'; }
+  else if (m.t === 'lobby') pintarLobby(m.lista, m.total);
+  else if (m.t === 'reto') {
+    retoActual = m.retoId;
+    $('retoTxt').textContent = '⚔️ ' + m.de + ' te reta a un duelo. ¿Aceptas?';
+    $('reto').classList.remove('oculto');
+  }
+  else if (m.t === 'reto_enviado') $('lobbyMsg').textContent = 'Reto enviado a ' + m.nombre + '. Esperando respuesta…';
+  else if (m.t === 'reto_rechazado') $('lobbyMsg').textContent = m.nombre + ' rechazó el reto.';
+  else if (m.t === 'reto_expirado') $('lobbyMsg').textContent = 'El reto a ' + m.nombre + ' expiró sin respuesta.';
   else if (m.t === 'salio') { $('aviso').textContent = '🚪 ' + m.nombre + ' salió de la partida. ¡La batalla sigue!'; }
   else if (m.t === 'revancha') {
     const b = $('revancha');
@@ -372,6 +461,8 @@ function mostrarRonda(m) {
     cont.classList.add('oculto');
     $('escribe').classList.remove('oculto');
     $('respuesta').value = '';
+    $('respuesta').setAttribute('inputmode', m.tipo === 'num' ? 'numeric' : 'text');
+    $('respuesta').placeholder = m.tipo === 'frac' ? 'Ej. 3/4' : m.tipo === 'lista' ? 'Ej. 3, 12, 45' : '?';
     setTimeout(() => $('respuesta').focus(), 50);
   }
   habilitar(true);
@@ -435,12 +526,15 @@ function mostrarFin(m) {
 }
 
 // Eventos
+function datosValidos() { return true; }
 $('crear').addEventListener('click', () => {
+  if (!datosValidos()) return;
   $('errInicio').textContent = '';
   const c = 'MAT-' + Math.random().toString(36).slice(2, 6).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
   conectar(c);
 });
 $('unirse').addEventListener('click', () => {
+  if (!datosValidos()) return;
   const c = $('codigoIn').value.trim().toUpperCase();
   if (!c) { $('errInicio').textContent = 'Escribe el código de la sala.'; return; }
   $('errInicio').textContent = '';
@@ -462,6 +556,8 @@ $('copiar').addEventListener('click', () => {
 $('salirSala').addEventListener('click', () => location.reload());
 $('salirFin').addEventListener('click', () => location.reload());
 $('revancha').addEventListener('click', () => send({ t: 'again' }));
+$('aceptarRevancha').addEventListener('click', () => { send({ t: 'again' }); $('invitacion').classList.add('oculto'); });
+$('ocultarInvita').addEventListener('click', () => $('invitacion').classList.add('oculto'));
 const params = new URLSearchParams(location.search);
 if (params.get('sala')) {
   $('codigoIn').value = params.get('sala').toUpperCase();

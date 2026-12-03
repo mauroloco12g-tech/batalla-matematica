@@ -74,6 +74,7 @@ input[type=text], input[type=password], input[type=number] { padding:9px 10px; b
 
     <section id="tab-usuarios" class="card">
       <h2>Usuarios registrados</h2>
+      <div style="margin-bottom:10px"><button class="btn" id="exUsuarios">⬇️ Exportar a Excel (CSV)</button></div>
       <div class="scroll"><table>
         <thead><tr><th>Nombre</th><th class="num">Partidas</th><th class="num">Victorias</th><th class="num">Derrotas</th><th class="num">Empates</th><th class="num">Rondas ganadas</th><th></th></tr></thead>
         <tbody id="tbUsuarios"></tbody>
@@ -83,6 +84,7 @@ input[type=text], input[type=password], input[type=number] { padding:9px 10px; b
 
     <section id="tab-partidas" class="card oculto">
       <h2>Historial de partidas</h2>
+      <div style="margin-bottom:10px"><button class="btn" id="exPartidas">⬇️ Exportar a Excel (CSV)</button></div>
       <div class="scroll"><table>
         <thead><tr><th>Fecha</th><th>Sala</th><th>Jugadores</th><th>Marcador</th><th>Ganador</th><th>Nivel</th><th></th></tr></thead>
         <tbody id="tbPartidas"></tbody>
@@ -93,6 +95,7 @@ input[type=text], input[type=password], input[type=number] { padding:9px 10px; b
     <section id="tab-ajustes" class="card oculto">
       <h2>Ajustes del juego</h2>
       <p style="margin:0 0 14px;color:#64748b;font-size:.9rem">Los cambios aplican a las partidas nuevas. Las que ya están en curso no cambian.</p>
+      <div style="margin-bottom:14px"><label class="campo" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="aPublicos"> Mostrar nombres completos en el ranking público (por defecto solo se muestran iniciales)</label></div>
       <div class="fila">
         <label class="campo">Rondas por partida<input type="number" id="aRondas" min="1" max="50"></label>
         <label class="campo">Tiempo mínimo (s)<input type="number" id="aTMin" min="3"></label>
@@ -168,9 +171,9 @@ function pintarUsuarios() {
     const tr = document.createElement('tr');
     tr.innerHTML = `<td><b>${escapar(u.nombre)}</b></td><td class="num">${u.partidas}</td><td class="num">${u.victorias}</td><td class="num">${u.derrotas || 0}</td><td class="num">${u.empates || 0}</td><td class="num">${u.rondas || 0}</td><td></td>`;
     const td = tr.lastElementChild;
-    td.appendChild(boton('Renombrar', () => accion('/api/admin/usuario/renombrar', { nombre: u.nombre, nuevo: prompt('Nuevo nombre para ' + u.nombre + ':', u.nombre) }, '¿Renombrar?')));
-    td.appendChild(boton('Reiniciar stats', () => accion('/api/admin/usuario/reiniciar', { nombre: u.nombre }, '¿Poner en cero las estadísticas de ' + u.nombre + '?')));
-    td.appendChild(boton('Borrar', () => accion('/api/admin/usuario/borrar', { nombre: u.nombre }, '¿Borrar a ' + u.nombre + ' del ranking?'), true));
+    td.appendChild(boton('Renombrar', () => accion('/api/admin/usuario/renombrar', { clave: u.clave, nuevo: prompt('Nuevo nombre para ' + u.nombre + ':', u.nombre) }, '¿Renombrar?')));
+    td.appendChild(boton('Reiniciar stats', () => accion('/api/admin/usuario/reiniciar', { clave: u.clave }, '¿Poner en cero las estadísticas de ' + u.nombre + '?')));
+    td.appendChild(boton('Borrar', () => accion('/api/admin/usuario/borrar', { clave: u.clave }, '¿Borrar a ' + u.nombre + ' del ranking?'), true));
     tb.appendChild(tr);
   });
 }
@@ -195,6 +198,7 @@ function pintarAjustes() {
   $('aTMin').value = a.tiempoMin;
   $('aTMax').value = a.tiempoMax;
   $('aTDef').value = a.tiempoDef;
+  $('aPublicos').checked = !!a.nombresPublicos;
 }
 
 function boton(texto, fn, peligro) {
@@ -216,13 +220,27 @@ $('guardarAjustes').addEventListener('click', async () => {
   $('msgAjustes').className = 'msg';
   try {
     await api('/api/admin/ajustes', {
-      rondas: $('aRondas').value, tiempoMin: $('aTMin').value, tiempoMax: $('aTMax').value, tiempoDef: $('aTDef').value
+      rondas: $('aRondas').value, tiempoMin: $('aTMin').value, tiempoMax: $('aTMax').value, tiempoDef: $('aTDef').value, nombresPublicos: $('aPublicos').checked
     });
     $('msgAjustes').className = 'msg ok';
     $('msgAjustes').textContent = '✅ Ajustes guardados.';
     await cargar();
   } catch (e) { $('msgAjustes').className = 'msg err'; $('msgAjustes').textContent = e.message; }
 });
+
+async function descargar(tipo) {
+  try {
+    const r = await fetch('/api/admin/exportar?tipo=' + tipo, { headers: { 'x-admin-token': token } });
+    if (!r.ok) throw new Error('No se pudo exportar');
+    const url = URL.createObjectURL(await r.blob());
+    const a = document.createElement('a');
+    a.href = url; a.download = tipo + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) { alert(e.message); }
+}
+$('exUsuarios').addEventListener('click', () => descargar('usuarios'));
+$('exPartidas').addEventListener('click', () => descargar('partidas'));
 
 $('reiniciarTodo').addEventListener('click', async () => {
   if (!confirm('¿Borrar TODOS los usuarios y partidas? No se puede deshacer.')) return;
