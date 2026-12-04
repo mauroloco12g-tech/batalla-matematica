@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Retos del Conocimiento · Olimpiada 2026</title>
+<style>
+:root{--bg:#eef6ff;--card:#fff;--txt:#222;--main:#2456b8;--muted:#667;--ok:#2e8b57;--okbg:#e4f6ec;--bad:#c0392b;--badbg:#fbe5e2;--line:#dde3ee;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141820;--card:#1e2430;--txt:#eee;--main:#7fa6ff;--muted:#aab;--ok:#4cc38a;--okbg:#17372a;--bad:#ff7b72;--badbg:#3d2220;--line:#333c4d;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top,0px) 14px env(safe-area-inset-bottom,0px)}
+main{max-width:640px;margin:0 auto;padding:22px 0 50px}
+h1{text-align:center;color:var(--main);font-size:1.5rem;margin:6px 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 4px 14px rgba(0,0,0,.06)}
+button{font:inherit;cursor:pointer;border:none;border-radius:10px;padding:10px 14px;background:var(--main);color:#fff;font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+button.sel{outline:3px solid var(--main);outline-offset:2px}
+button.ok{background:var(--ok)} button.no{background:var(--bad)}
+.btn{width:100%;padding:14px;font-size:1.02rem;margin-top:10px}
+.link{background:none;color:var(--main);text-decoration:underline;width:100%;margin-top:8px;padding:8px}
+input,select{width:100%;padding:12px;font:inherit;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--txt);margin-top:8px}
+.sub{color:var(--muted);text-align:center;margin:4px 0 10px;font-size:.95rem}
+.meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;font-size:.95rem}
+.aviso{color:var(--bad);text-align:center;font-weight:600;margin:10px 0}
+.lista{display:grid;gap:8px;margin:10px 0}
+.jug{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--bg);border-radius:12px;padding:10px 12px}
+.reto{background:var(--okbg);border:1px solid var(--ok);border-radius:14px;padding:12px;margin:10px 0}
+.panel{background:var(--bg);border:2px solid var(--main);border-radius:14px;padding:14px;margin:12px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.row button{flex:1}
+.marcador{display:flex;justify-content:space-around;background:var(--bg);border-radius:12px;padding:10px;font-size:1.05rem}
+.timer{height:10px;background:rgba(127,127,127,.25);border-radius:8px;overflow:hidden;margin:12px 0}
+.timer div{height:100%;background:var(--main)}
+.pasaje{background:var(--bg);border-left:4px solid var(--main);padding:10px 12px;border-radius:8px;font-size:.92rem;margin-bottom:10px}
+.q{font-size:1.15rem;font-weight:700;text-align:center;margin:8px 0 14px;line-height:1.4}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.opts button{background:var(--bg);color:var(--txt);border:2px solid var(--line);padding:14px;font-size:1rem;text-align:left;font-weight:600}
+.opts button:hover:not(:disabled){border-color:var(--main)}
+.opts button.ok{background:var(--okbg);border-color:var(--ok)}
+.opts button.bad{background:var(--badbg);border-color:var(--bad)}
+.exp{text-align:center;min-height:2.4em;margin:12px 0 0;font-weight:600}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:.95rem}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--muted);font-weight:600}
+.ganador{text-align:center;font-size:1.3rem;font-weight:800;margin:10px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>⚔️ Retos del Conocimiento</h1>
+  <div class="card" id="app"></div>
+</main>
+<script>
+const $ = document.getElementById('app');
+let ws = null, meta = null, yo = null, codigo = null, jugadores = [], reto = null, partida = null, fin = null, aviso = '', contra = null, sel = { n: 10, bloque: -1 };
+
+const E = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const avisoHTML = () => aviso ? `<p class="aviso">${E(aviso)}</p>` : '';
+function enviar(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+function conectar() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onmessage = e => manejar(JSON.parse(e.data));
+  ws.onclose = () => { aviso = 'Se perdió la conexión. Reconectando...'; setTimeout(() => location.reload(), 2500); };
+}
+
+function pantallaLogin() {
+  $.innerHTML = `<p class="sub">Escribe tu nombre y entra a una sala. Si no escribes código, se crea una sala nueva que puedes compartir.</p>
+    <input id="nom" maxlength="16" placeholder="Tu nombre">
+    <input id="cod" maxlength="6" placeholder="Código de sala (opcional)" style="text-transform:uppercase" value="${E(new URLSearchParams(location.search).get('sala') || '').toUpperCase()}">
+    <button class="btn" onclick="entrar()">Entrar a la sala</button>
+    <button class="link" onclick="pantallaRanking()">🏆 Ver ranking</button>${avisoHTML()}`;
+  aviso = '';
+}
+function entrar() {
+  const n = document.getElementById('nom').value.trim();
+  const c = document.getElementById('cod').value.trim();
+  if (!n) { aviso = 'Escribe tu nombre.'; return pantallaLogin(); }
+  enviar({ t: 'entrar', nombre: n, sala: c });
+}
+
+function pantallaSala() {
+  const enlace = location.origin + location.pathname + '?sala=' + codigo;
+  $.innerHTML = `<div class="meta"><span>Sala <b>${E(codigo)}</b></span><span>${jugadores.length} en la sala</span></div>
+    <p class="sub">Comparte este enlace para que entren a la misma sala:<br><b style="word-break:break-all">${E(enlace)}</b></p>
+    ${reto ? `<div class="reto"><b>${E(reto.nombre)}</b> te reta: ${reto.n} preguntas · ${E(reto.bloqueNombre)}
+      <div class="row"><button class="ok" onclick="responderReto(true)">Aceptar</button><button class="no" onclick="responderReto(false)">Rechazar</button></div></div>` : ''}
+    <div class="lista">${jugadores.map(j => `<div class="jug"><span>${E(j.nombre)}${j.id === yo ? ' (tú)' : ''}${j.ocupado ? ' · en reto' : ''}</span>
+      ${j.id !== yo ? `<button ${j.ocupado || j.retoPendiente ? 'disabled' : ''} onclick="elegirContra(${j.id})">Retar</button>` : ''}</div>`).join('')}</div>
+    ${contra !== null ? panelReto() : ''}
+    ${avisoHTML()}
+    <button class="link" onclick="enviar({t:'salir'})">Salir de la sala</button>
+    <button class="link" onclick="pantallaRanking()">🏆 Ver ranking</button>`;
+  aviso = '';
+}
+function elegirContra(id) { contra = id; pantallaSala(); }
+function panelReto() {
+  const rival = jugadores.find(j => j.id === contra);
+  if (!rival || !meta) { contra = null; return ''; }
+  return `<div class="panel"><b>Reto para ${E(rival.nombre)}</b>
+    <p class="sub">¿Cuántas preguntas?</p>
+    <div class="row">${meta.numeros.map(n => `<button class="${sel.n === n ? 'sel' : ''}" onclick="sel.n=${n};pantallaSala()">${n}</button>`).join('')}</div>
+    <p class="sub">¿De qué materia?</p>
+    <select onchange="sel.bloque=Number(this.value)">
+      <option value="-1" ${sel.bloque === -1 ? 'selected' : ''}>Todas las materias</option>
+      ${meta.bloques.map((b, k) => `<option value="${k}" ${sel.bloque === k ? 'selected' : ''}>${E(b)}</option>`).join('')}
+    </select>
+    <div class="row"><button class="ok" onclick="mandarReto()">Enviar reto</button><button class="link" onclick="contra=null;pantallaSala()">Cancelar</button></div></div>`;
+}
+function mandarReto() { enviar({ t: 'retar', a: contra, n: sel.n, bloque: sel.bloque }); contra = null; }
+function responderReto(a) { enviar({ t: 'responderReto', aceptar: a }); reto = null; pantallaSala(); }
+
+function mostrarPregunta() {
+  $.innerHTML = `<div class="meta"><span id="prog"></span><span>${E(partida.bloque)}</span></div>
+    <div class="marcador"><div>Tú: <b id="mio">0</b></div><div>${E(partida.rivales[0]?.nombre || 'Rival')}: <b id="suyo">0</b></div></div>
+    <div class="timer"><div id="barra"></div></div>
+    ${partida.texto ? `<div class="pasaje">${E(partida.texto)}</div>` : ''}
+    <div class="q">${E(partida.q)}</div>
+    <div class="opts">${partida.o.map((t, j) => `<button data-k="${j}" onclick="responder(${j})">${'ABCD'[j]}) ${E(t)}</button>`).join('')}</div>
+    <p class="exp" id="exp"></p>`;
+  document.getElementById('prog').textContent = `Pregunta ${partida.i + 1} de ${partida.total}`;
+  actualizarMarcador();
+  iniciarBarra(partida.tiempo);
+}
+function actualizarMarcador() {
+  const mio = partida.marcador.find(x => x.id === yo), otro = partida.marcador.find(x => x.id !== yo);
+  const a = document.getElementById('mio'), b = document.getElementById('suyo');
+  if (a && mio) a.textContent = mio.aciertos;
+  if (b && otro) b.textContent = otro.aciertos;
+}
+function actualizarPartida() {
+  actualizarMarcador();
+  const ex = document.getElementById('exp');
+  if (!ex) return;
+  document.querySelectorAll('.opts button').forEach(b => {
+    b.disabled = true;
+    const k = Number(b.dataset.k);
+    if (partida.revelado) {
+      if (k === partida.correcta) b.classList.add('ok');
+      if (k === partida.tuya && !partida.ok) b.classList.add('bad');
+    }
+  });
+  if (partida.revelado) {
+    detenerBarra();
+    ex.textContent = partida.ok ? '🎉 ¡Correcto!' : (partida.tuya === -1 ? '⏰ Se acabó el tiempo. ' : '❌ Incorrecto. ') + 'La respuesta era: ' + partida.textoCorrecta;
+  } else if (partida.respondido) {
+    ex.textContent = 'Esperando a tu rival...';
+  }
+}
+function responder(j) {
+  if (!partida || partida.respondido || partida.revelado) return;
+  partida.respondido = true;
+  enviar({ t: 'resp', r: j });
+  actualizarPartida();
+}
+function iniciarBarra(seg) {
+  const b = document.getElementById('barra'); if (!b) return;
+  b.style.transition = 'none'; b.style.width = '100%';
+  void b.offsetWidth;
+  b.style.transition = `width ${seg}s linear`; b.style.width = '0%';
+}
+function detenerBarra() {
+  const b = document.getElementById('barra'); if (!b) return;
+  b.style.transition = 'none'; b.style.width = '0%';
+}
+
+function pantallaFin() {
+  const yoR = fin.resultados.find(r => r.id === fin.yo);
+  const rivR = fin.resultados.find(r => r.id !== fin.yo);
+  const msg = fin.ganadorId === null ? '🤝 Empate' : fin.ganadorId === fin.yo ? '🏆 ¡Ganaste el reto!' : '😅 Perdiste esta vez';
+  $.innerHTML = `<div class="ganador">${msg}</div>
+    ${fin.abandono ? '<p class="sub">Alguien abandonó la partida.</p>' : ''}
+    <table><tr><th>Jugador</th><th>Aciertos</th><th>Tiempo</th></tr>
+      ${fin.resultados.map(r => `<tr><td>${E(r.nombre)}${r.id === fin.yo ? ' (tú)' : ''}</td><td>${r.aciertos} / ${fin.preguntas}</td><td>${r.tiempo} s</td></tr>`).join('')}
+    </table>
+    <button class="btn" onclick="fin=null;pantallaSala()">Volver a la sala</button>`;
+}
+
+async function pantallaRanking() {
+  $.innerHTML = `<p class="sub">Cargando ranking...</p>`;
+  let lista = [];
+  try { lista = await (await fetch('/api/ranking')).json(); } catch (e) {}
+  $.innerHTML = `<h2 style="text-align:center;margin:0 0 8px">🏆 Ranking</h2>
+    <table><tr><th>#</th><th>Jugador</th><th>Victorias</th><th>Partidas</th><th>Aciertos</th></tr>
+    ${lista.length ? lista.map((r, i) => `<tr><td>${i + 1}</td><td>${E(r.nombre)}</td><td>${r.victorias}</td><td>${r.partidas}</td><td>${r.aciertos}</td></tr>`).join('') : '<tr><td colspan="5">Todavía no hay partidas.</td></tr>'}
+    </table>
+    <button class="btn" onclick="${codigo ? 'pantallaSala()' : 'pantallaLogin()'}">Volver</button>`;
+}
+
+function manejar(m) {
+  switch (m.t) {
+    case 'entraste': codigo = m.codigo; break;
+    case 'sala':
+      yo = m.yo; codigo = m.codigo; jugadores = m.jugadores;
+      if (!partida && !fin) pantallaSala();
+      break;
+    case 'reto': reto = m; if (!partida && !fin) pantallaSala(); break;
+    case 'info': aviso = m.msg; if (!partida && !fin) pantallaSala(); break;
+    case 'error':
+      aviso = m.msg;
+      if (partida) break;
+      codigo ? pantallaSala() : pantallaLogin();
+      break;
+    case 'salio': codigo = null; jugadores = []; reto = null; contra = null; pantallaLogin(); break;
+    case 'inicio':
+      partida = { total: m.total, rivales: m.rivales, bloque: m.bloque, tiempo: m.tiempo, i: 0, marcador: [] };
+      fin = null; reto = null; contra = null;
+      break;
+    case 'pregunta':
+      Object.assign(partida, { i: m.i, total: m.total, q: m.q, texto: m.texto, o: m.o, tiempo: m.tiempo, marcador: m.marcador, respondido: false, revelado: false });
+      mostrarPregunta();
+      break;
+    case 'revela':
+      Object.assign(partida, { revelado: true, correcta: m.correcta, textoCorrecta: m.textoCorrecta, tuya: m.tuya, ok: m.ok, marcador: m.marcador });
+      actualizarPartida();
+      break;
+    case 'fin': partida = null; fin = m; pantallaFin(); break;
+  }
+}
+
+fetch('/api/meta').then(r => r.json()).then(m => { meta = m; });
+conectar();
+pantallaLogin();
+</script>
+</body>
+</html>
